@@ -1,0 +1,25 @@
+# Dependencies
+/node_modules
+/.pnp
+.pnp.*
+
+# Next.js
+/.next/
+/out/
+/build
+
+# Environment files (jangan pernah commit API key)
+.env
+.env*.local
+
+# TypeScript & Next.js generated
+*.tsbuildinfo
+next-env.d.ts
+
+# Logs & OS
+npm-debug.log*
+.DS_Store
+Thumbs.db
+
+# Unrelated personal documents
+*.docx

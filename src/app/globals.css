@@ -1,0 +1,46 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+body {
+  background-color: #ffffff;
+  color: #18181b;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
+@keyframes bimsalabimPop {
+  0% {
+    opacity: 0;
+    transform: translateY(16px) scale(0.96);
+    filter: blur(6px);
+  }
+  60% {
+    opacity: 1;
+    transform: translateY(-3px) scale(1.01);
+    filter: blur(0px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: blur(0px);
+  }
+}
+
+@keyframes magicShimmer {
+  0% {
+    opacity: 0.9;
+    transform: scale(0.95);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.12);
+  }
+}
+
+.animate-bimsalabim {
+  animation: bimsalabimPop 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-magic-ring {
+  animation: magicShimmer 0.85s ease-out forwards;
+}
