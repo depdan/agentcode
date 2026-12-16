@@ -15,6 +15,7 @@ export interface UiuxOutput {
   }[];
   preview_html: string;
   programmer_handoff: string;
+  applied_skills?: string[];
 }
 
 export const UIUX_BRAIN = {
@@ -44,7 +45,8 @@ Berdasarkan dokumen PRD, BPMN, dan UI/UX Handoff dari Analis (serta instruksi re
     }
   ],
   "preview_html": "Satu file HTML5 lengkap & mandiri (memuat Tailwind via CDN https://cdn.tailwindcss.com) yang menampilkan prototype interaktif halaman utama aplikasi dengan data dummy realistis, navigasi tab antar-halaman sederhana via JS vanilla, desain bersih, modern, dan rapi.",
-  "programmer_handoff": "Catatan teknis komponen, state UI, interaksi, dan validasi form untuk Programmer."
+  "programmer_handoff": "Catatan teknis komponen, state UI, interaksi, dan validasi form untuk Programmer.",
+  "applied_skills": ["Nama skill UI/UX aktif yang diterapkan"]
 }
 
 ## Aturan Ketat:

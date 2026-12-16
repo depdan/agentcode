@@ -249,6 +249,23 @@ export default function StudioCanvas({
                     ))}
                   </div>
                   <p className="mt-3 text-xs text-zinc-600">{uiux.design_system?.typography}</p>
+                  {uiux.applied_skills && uiux.applied_skills.length > 0 && (
+                    <div className="mt-3 border-t border-zinc-100 pt-2.5">
+                      <div className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 mb-1.5">
+                        Skill UI/UX Diterapkan
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {uiux.applied_skills.map((sk, idx) => (
+                          <span
+                            key={idx}
+                            className="rounded-md bg-indigo-50 px-2 py-0.5 text-[11px] font-medium text-indigo-700"
+                          >
+                            {sk}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 <div className="rounded-xl border border-zinc-200 bg-white p-4">

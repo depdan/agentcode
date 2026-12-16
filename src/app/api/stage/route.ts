@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { UIUX_BRAIN } from '@/brains/uiux';
+import { buildUiuxSystemPrompt, type UiuxSkill } from '@/brains/uiuxSkills';
 import { PROGRAMMER_BRAIN } from '@/brains/programmer';
 import { QA_BRAIN } from '@/brains/qa';
 import { callLLM } from '@/lib/llm';
@@ -13,6 +14,7 @@ interface StageRequestBody {
   apiKey?: string;
   demoMode?: boolean;
   customPrompt?: string;
+  uiuxSkills?: UiuxSkill[];
   context?: string;
   instruction?: string;
 }
@@ -53,6 +55,15 @@ export async function POST(req: NextRequest) {
 
   if (body.demoMode) {
     const data = await runDemoStage(stage);
+    if (stage === 'uiux' && body.uiuxSkills?.length) {
+      const activeNames = body.uiuxSkills.filter((s) => s.enabled).map((s) => s.name);
+      return NextResponse.json({
+        ok: true,
+        stage,
+        model: 'demo-mode',
+        data: { ...data, applied_skills: activeNames },
+      });
+    }
     return NextResponse.json({ ok: true, stage, model: 'demo-mode', data });
   }
 
@@ -63,7 +74,9 @@ export async function POST(req: NextRequest) {
         ? PROGRAMMER_BRAIN.prompt
         : QA_BRAIN.prompt;
 
-  const systemPrompt = body.customPrompt?.trim() || defaultPrompt;
+  const basePrompt = body.customPrompt?.trim() || defaultPrompt;
+  const systemPrompt =
+    stage === 'uiux' ? buildUiuxSystemPrompt(basePrompt, body.uiuxSkills) : basePrompt;
 
   const userContent = [
     body.context ? `## Konteks Proyek:\n${body.context}` : '',

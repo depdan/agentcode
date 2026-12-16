@@ -2,6 +2,7 @@ import type { ProviderId } from '@/config/providers';
 import type { AgentStageId } from '@/brains/registry';
 import type { AnalystPresetId, AnalystSpec } from '@/brains/analyst';
 import type { UiuxOutput } from '@/brains/uiux';
+export type { UiuxSkill } from '@/brains/uiuxSkills';
 import type { ProgrammerOutput } from '@/brains/programmer';
 import type { QaOutput } from '@/brains/qa';
 import type { ChatMessage } from '@/lib/llm';

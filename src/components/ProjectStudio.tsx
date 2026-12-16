@@ -18,18 +18,22 @@ import {
   PanelLeftOpen,
   Brain,
   FlaskConical,
+  Layers,
 } from 'lucide-react';
 import { BRAIN_REGISTRY, type AgentStageId } from '@/brains/registry';
+import { BUILTIN_UIUX_SKILLS, type UiuxSkill } from '@/brains/uiuxSkills';
 import { PROVIDERS, type ProviderId } from '@/config/providers';
 import type { CustomPrompts, LLMSettings, ProjectData } from '@/types/project';
 import SettingsModal from './SettingsModal';
 import StudioCanvas, { type CanvasTab } from './StudioCanvas';
 import AgentRobot3D from './AgentRobot3D';
 import BrainEditorModal, { DEFAULT_CUSTOM_PROMPTS } from './BrainEditorModal';
+import UiuxSkillsModal from './UiuxSkillsModal';
 
 const STORAGE_PROJECTS = 'projectindong_projects_v1';
 const STORAGE_SETTINGS = 'projectindong_settings_v1';
 const STORAGE_PROMPTS = 'projectindong_prompts_v1';
+const STORAGE_UIUX_SKILLS = 'projectindong_uiux_skills_v2';
 
 const STAGES = Object.values(BRAIN_REGISTRY).sort((a, b) => a.stage - b.stage);
 
@@ -61,6 +65,8 @@ export default function ProjectStudio() {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [brainOpen, setBrainOpen] = useState(false);
+  const [skillsOpen, setSkillsOpen] = useState(false);
+  const [uiuxSkills, setUiuxSkills] = useState<UiuxSkill[]>(BUILTIN_UIUX_SKILLS);
   const [envStatus, setEnvStatus] = useState<Record<ProviderId, boolean>>({
     github: false,
     gemini: false,
@@ -115,6 +121,16 @@ export default function ProjectStudio() {
     } catch {}
 
     try {
+      const savedSkills = localStorage.getItem(STORAGE_UIUX_SKILLS);
+      if (savedSkills) {
+        const parsedSkills = JSON.parse(savedSkills) as UiuxSkill[];
+        if (Array.isArray(parsedSkills) && parsedSkills.length > 0) {
+          setUiuxSkills(parsedSkills);
+        }
+      }
+    } catch {}
+
+    try {
       const savedProjects = localStorage.getItem(STORAGE_PROJECTS);
       if (savedProjects) {
         const parsed = JSON.parse(savedProjects) as ProjectData[];
@@ -144,6 +160,10 @@ export default function ProjectStudio() {
   useEffect(() => {
     localStorage.setItem(STORAGE_PROMPTS, JSON.stringify(customPrompts));
   }, [customPrompts]);
+
+  useEffect(() => {
+    localStorage.setItem(STORAGE_UIUX_SKILLS, JSON.stringify(uiuxSkills));
+  }, [uiuxSkills]);
 
   const activeProject = projects.find((p) => p.id === activeId) || projects[0];
 
@@ -310,6 +330,7 @@ export default function ProjectStudio() {
           apiKey: settings.apiKey,
           demoMode: settings.demoMode,
           customPrompt: customPrompts[stage],
+          uiuxSkills: stage === 'uiux' ? uiuxSkills : undefined,
           context,
           instruction,
         }),
@@ -526,6 +547,17 @@ export default function ProjectStudio() {
               <span className="hidden md:inline">{settings.demoMode ? 'Mode Demo: ON' : 'Mode Demo'}</span>
             </button>
             <button
+              onClick={() => setSkillsOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 px-2.5 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50"
+              title="Kelola & Tarik Skill UI/UX dari GitHub"
+            >
+              <Layers className="h-3.5 w-3.5 text-indigo-600" />
+              <span className="hidden sm:inline">Skill UI/UX</span>
+              <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700">
+                {uiuxSkills.filter((s) => s.enabled).length}
+              </span>
+            </button>
+            <button
               onClick={() => setBrainOpen(true)}
               className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 px-2.5 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50"
               title="Edit Otak & Preset Prompt Agent"
@@ -650,7 +682,7 @@ export default function ProjectStudio() {
               </>
             ) : (
               /* Control Panel for UI/UX, Programmer, QA */
-              <div className="flex flex-1 flex-col justify-between p-5">
+              <div className="flex flex-1 flex-col justify-between overflow-y-auto p-5 gap-4">
                 <div className="space-y-4">
                   <div>
                     <span className="rounded-md bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700">
@@ -663,6 +695,60 @@ export default function ProjectStudio() {
                       {BRAIN_REGISTRY[activeProject.activeStage].description}
                     </p>
                   </div>
+
+                  {activeProject.activeStage === 'uiux' && (
+                    <div className="rounded-xl border border-zinc-200 bg-zinc-50/70 p-3 space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-600">
+                          Skill UI/UX Aktif ({uiuxSkills.filter((s) => s.enabled).length}/{uiuxSkills.length})
+                        </span>
+                        <div className="flex items-center gap-2">
+                          {uiuxSkills.some((s) => !s.enabled) && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setUiuxSkills((prev) => prev.map((item) => ({ ...item, enabled: true })))
+                              }
+                              className="text-[11px] font-semibold text-emerald-600 hover:text-emerald-700"
+                            >
+                              Aktifkan Semua
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => setSkillsOpen(true)}
+                            className="text-[11px] font-semibold text-indigo-600 hover:text-indigo-700"
+                          >
+                            Tarik GitHub / Kelola →
+                          </button>
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {uiuxSkills.map((sk) => (
+                          <button
+                            key={sk.id}
+                            type="button"
+                            onClick={() =>
+                              setUiuxSkills((prev) =>
+                                prev.map((item) =>
+                                  item.id === sk.id ? { ...item, enabled: !item.enabled } : item
+                                )
+                              )
+                            }
+                            className={`rounded-lg border px-2 py-1 text-[11px] font-medium transition ${
+                              sk.enabled
+                                ? 'border-indigo-200 bg-indigo-50 text-indigo-700'
+                                : 'border-zinc-200 bg-white text-zinc-400 hover:text-zinc-700'
+                            }`}
+                            title={sk.description}
+                          >
+                            {sk.enabled ? '✓ ' : '+ '}
+                            {sk.name}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
 
                   <div>
                     <label className="block text-xs font-medium text-zinc-700 mb-1.5">
@@ -748,6 +834,14 @@ export default function ProjectStudio() {
         prompts={customPrompts}
         onChange={setCustomPrompts}
         onClose={() => setBrainOpen(false)}
+      />
+
+      <UiuxSkillsModal
+        open={skillsOpen}
+        skills={uiuxSkills}
+        githubToken={settings.provider === 'github' ? settings.apiKey : undefined}
+        onChange={setUiuxSkills}
+        onClose={() => setSkillsOpen(false)}
       />
     </div>
   );
