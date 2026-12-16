@@ -23,3 +23,6 @@ Thumbs.db
 
 # Unrelated personal documents
 *.docx
+
+# Rust build artifacts
+/rust-core/target/

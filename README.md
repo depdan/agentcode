@@ -36,6 +36,7 @@ flowchart LR
 ## Tech Stack
 
 - **Framework:** Next.js 15 (App Router + Turbopack), React 19, TypeScript
+- **Core Validator (Rust):** `rust-core/` — binary Rust zero-dependency untuk validasi sintaks Mermaid & static security scanner QA (otomatis dipakai via `src/lib/rustBridge.ts` jika di-build dengan `cargo build --release`, dengan fallback TypeScript)
 - **Styling:** Tailwind CSS, Lucide Icons, Clean Light Studio UI
 - **Visual & 3D:** Three.js (procedural 3D mascot), Mermaid.js (BPMN/ERD/Sequence/Use Case/DFD), React Markdown
 - **Export:** JSZip (Download seluruh proyek dalam `.zip`)

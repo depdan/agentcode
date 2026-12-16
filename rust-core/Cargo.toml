@@ -1,0 +1,10 @@
+[package]
+name = "projectindong-core"
+version = "0.1.0"
+edition = "2021"
+description = "Fast Rust static code security scanner & Mermaid diagram validator for ProjectInDong"
+
+[profile.release]
+opt-level = 3
+lto = true
+strip = true
