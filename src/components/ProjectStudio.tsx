@@ -9,33 +9,52 @@ import {
   Trash2,
   Settings,
   Send,
-  Sparkles,
-  ArrowRight,
-  Check,
-  Loader2,
   FolderKanban,
   PanelLeftClose,
   PanelLeftOpen,
   Brain,
   FlaskConical,
   Layers,
+  Download,
+  Eye,
+  FileCode,
+  AlertTriangle,
+  CheckCircle2,
+  Wrench,
+  SlidersHorizontal,
+  ArrowRight,
+  RotateCcw,
 } from 'lucide-react';
-import { BRAIN_REGISTRY, type AgentStageId } from '@/brains/registry';
+import { type AgentStageId } from '@/brains/registry';
+import { buildRoleSkillDirective } from '@/brains/roleSkills';
 import { BUILTIN_UIUX_SKILLS, type UiuxSkill } from '@/brains/uiuxSkills';
 import { PROVIDERS, type ProviderId } from '@/config/providers';
+import {
+  DEFAULT_PREFERENCES,
+  DEVICE_TARGETS,
+  LIGHTWEIGHT_STACKS,
+  UI_STYLE_OPTIONS,
+  type ProjectPreferences,
+} from '@/config/projectOptions';
 import type { CustomPrompts, LLMSettings, ProjectData } from '@/types/project';
 import SettingsModal from './SettingsModal';
-import StudioCanvas, { type CanvasTab } from './StudioCanvas';
-import AgentRobot3D from './AgentRobot3D';
 import BrainEditorModal, { DEFAULT_CUSTOM_PROMPTS } from './BrainEditorModal';
 import UiuxSkillsModal from './UiuxSkillsModal';
+import WelcomeSplash from './WelcomeSplash';
+import MascotLogo, { type MascotMood } from './MascotLogo';
+import MermaidViewer from './MermaidViewer';
 
 const STORAGE_PROJECTS = 'projectindong_projects_v1';
 const STORAGE_SETTINGS = 'projectindong_settings_v1';
 const STORAGE_PROMPTS = 'projectindong_prompts_v1';
 const STORAGE_UIUX_SKILLS = 'projectindong_uiux_skills_v2';
 
-const STAGES = Object.values(BRAIN_REGISTRY).sort((a, b) => a.stage - b.stage);
+const QUICK_IDEAS = [
+  'Kasir laundry kiloan & cetak struk',
+  'Booking jadwal klinik & antrean pasien',
+  'Dashboard inventaris & omzet UMKM',
+  'Web portofolio interaktif + form kontak',
+];
 
 function createNewProject(index = 1): ProjectData {
   return {
@@ -43,25 +62,21 @@ function createNewProject(index = 1): ProjectData {
     name: `Project Baru #${index}`,
     createdAt: new Date().toISOString(),
     activeStage: 'analyst',
-    messages: [
-      {
-        role: 'assistant',
-        content:
-          'Halo! Saya **Analis Sistem ProjectInDong**.\n\nCeritakan singkat aplikasi web apa yang mau kamu bangun (misal: *aplikasi kasir laundry*, *sistem booking klinik*, atau *dashboard manajemen tugas*). Saya akan ajukan beberapa pertanyaan tajam untuk menyusun **PRD + BPMN + ERD**.',
-      },
-    ],
+    messages: [],
     readiness: 0,
     readyForSpec: false,
     analystSpec: null,
     uiuxOutput: null,
     programmerOutput: null,
     qaOutput: null,
+    preferences: { ...DEFAULT_PREFERENCES },
   };
 }
 
 export default function ProjectStudio() {
   const [projects, setProjects] = useState<ProjectData[]>([]);
   const [activeId, setActiveId] = useState<string>('');
+  const [showSplash, setShowSplash] = useState(true);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [brainOpen, setBrainOpen] = useState(false);
@@ -79,25 +94,31 @@ export default function ProjectStudio() {
     demoMode: true,
   });
   const [customPrompts, setCustomPrompts] = useState<CustomPrompts>(DEFAULT_CUSTOM_PROMPTS);
-  const [canvasTab, setCanvasTab] = useState<CanvasTab>('prd');
-  const [input, setInput] = useState('');
-  const [stageNote, setStageNote] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [revealKey, setRevealKey] = useState(0);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const chatEndRef = useRef<HTMLDivElement>(null);
 
-  // Load initial state from localStorage & .env status
+  // Unified prompt & inline view states
+  const [promptInput, setPromptInput] = useState('');
+  const [promptMode, setPromptMode] = useState<'guided' | 'autopilot' | 'interview'>('guided');
+  const [workingStage, setWorkingStage] = useState<AgentStageId | null>(null);
+  const [workingLabel, setWorkingLabel] = useState<string>('');
+  const [justFinished, setJustFinished] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  // Inline artifact sub-tabs
+  const [analystTab, setAnalystTab] = useState<'prd' | 'bpmn' | 'erd' | 'sequence' | 'usecase' | 'dfd' | 'plan'>('prd');
+  const [codeViewMode, setCodeViewMode] = useState<'preview' | 'files'>('preview');
+  const [selectedFileIdx, setSelectedFileIdx] = useState(0);
+
+  const feedEndRef = useRef<HTMLDivElement>(null);
+
+  // Load saved state + .env.local status
   useEffect(() => {
     fetch('/api/env-status')
       .then((r) => r.json())
       .then((status: Record<ProviderId, boolean>) => {
         setEnvStatus(status);
-        // Jika .env.local sudah punya key, otomatis matikan demoMode jika belum diset manual
         if (status.github || status.gemini || status.groq) {
           setSettings((prev) => {
-            const hasSaved = Boolean(localStorage.getItem(STORAGE_SETTINGS));
-            if (hasSaved) return prev;
+            if (localStorage.getItem(STORAGE_SETTINGS)) return prev;
             const autoProv: ProviderId = status.github ? 'github' : status.gemini ? 'gemini' : 'groq';
             return {
               ...prev,
@@ -123,10 +144,8 @@ export default function ProjectStudio() {
     try {
       const savedSkills = localStorage.getItem(STORAGE_UIUX_SKILLS);
       if (savedSkills) {
-        const parsedSkills = JSON.parse(savedSkills) as UiuxSkill[];
-        if (Array.isArray(parsedSkills) && parsedSkills.length > 0) {
-          setUiuxSkills(parsedSkills);
-        }
+        const parsed = JSON.parse(savedSkills) as UiuxSkill[];
+        if (Array.isArray(parsed) && parsed.length > 0) setUiuxSkills(parsed);
       }
     } catch {}
 
@@ -148,9 +167,7 @@ export default function ProjectStudio() {
   }, []);
 
   useEffect(() => {
-    if (projects.length > 0) {
-      localStorage.setItem(STORAGE_PROJECTS, JSON.stringify(projects));
-    }
+    if (projects.length > 0) localStorage.setItem(STORAGE_PROJECTS, JSON.stringify(projects));
   }, [projects]);
 
   useEffect(() => {
@@ -166,13 +183,35 @@ export default function ProjectStudio() {
   }, [uiuxSkills]);
 
   const activeProject = projects.find((p) => p.id === activeId) || projects[0];
+  const loading = workingStage !== null;
 
   useEffect(() => {
-    chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [activeProject?.messages.length, loading]);
+    if (activeProject && (activeProject.messages.length > 0 || activeProject.analystSpec || loading)) {
+      feedEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }
+  }, [
+    activeProject?.messages.length,
+    activeProject?.analystSpec,
+    activeProject?.uiuxOutput,
+    activeProject?.programmerOutput,
+    activeProject?.qaOutput,
+    loading,
+  ]);
+
+  const triggerCelebrate = () => {
+    setJustFinished(true);
+    setTimeout(() => setJustFinished(false), 1800);
+  };
 
   const updateProject = (updater: (p: ProjectData) => ProjectData) => {
     setProjects((prev) => prev.map((p) => (p.id === activeId ? updater(p) : p)));
+  };
+
+  const updatePreferences = (patch: Partial<ProjectPreferences>) => {
+    updateProject((p) => ({
+      ...p,
+      preferences: { ...(p.preferences ?? DEFAULT_PREFERENCES), ...patch },
+    }));
   };
 
   const hasProviderKey = Boolean(settings.apiKey.trim() || envStatus[settings.provider]);
@@ -182,142 +221,109 @@ export default function ProjectStudio() {
       setErrorMsg(null);
       return true;
     }
-    setErrorMsg('Isi API Key di Settings / .env.local, atau aktifkan Mode Demo.');
+    setErrorMsg('Isi API Key di Settings atau aktifkan Mode Demo.');
     setSettingsOpen(true);
     return false;
   };
 
-  const handleSendInterview = async () => {
-    if (!activeProject || !input.trim() || loading) return;
-    if (!requireApiKey()) return;
-
-    const userText = input.trim();
-    const nextMessages = [...activeProject.messages, { role: 'user' as const, content: userText }];
-    setInput('');
-    setLoading(true);
-
-    // Auto-name project from first user prompt
-    const isFirstUserMsg = !activeProject.messages.some((m) => m.role === 'user');
+  // Jalankan Analis (Generate PRD + 5 Diagram)
+  const runAnalystSpec = async (messagesForSpec: { role: 'user' | 'assistant'; content: string }[]) => {
+    setWorkingStage('analyst');
+    setWorkingLabel('Sistem Analis sedang berpikir dan menyusun PRD, BPMN, ERD, Use Case, serta DFD...');
+    const res = await fetch('/api/analyst', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        mode: 'generate_spec',
+        provider: settings.provider,
+        model: settings.model,
+        apiKey: settings.apiKey,
+        demoMode: settings.demoMode,
+        customPrompt: customPrompts.analystSpec,
+        messages: messagesForSpec,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.ok || !data.spec) {
+      throw new Error(data.error || data.parseWarning || 'Gagal menyusun analisis sistem.');
+    }
     updateProject((p) => ({
       ...p,
-      name: isFirstUserMsg ? userText.slice(0, 34) + (userText.length > 34 ? '…' : '') : p.name,
-      messages: nextMessages,
+      name: data.spec.project_title || p.name,
+      analystSpec: data.spec,
+      readiness: 100,
+      readyForSpec: true,
+      activeStage: 'uiux',
     }));
-
-    try {
-      const res = await fetch('/api/analyst', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          mode: 'interview',
-          provider: settings.provider,
-          model: settings.model,
-          apiKey: settings.apiKey,
-          demoMode: settings.demoMode,
-          customPrompt: customPrompts.analystInterview,
-          messages: nextMessages,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok || !data.ok) {
-        setErrorMsg(data.error || 'Gagal menghubungi Agent Analis.');
-      } else {
-        updateProject((p) => ({
-          ...p,
-          messages: [...nextMessages, { role: 'assistant', content: data.content }],
-          readiness: typeof data.readiness === 'number' ? data.readiness : p.readiness,
-          readyForSpec: Boolean(data.readyForSpec) || p.readyForSpec,
-        }));
-      }
-    } catch {
-      setErrorMsg('Koneksi ke server gagal.');
-    } finally {
-      setLoading(false);
-    }
+    return data.spec;
   };
 
-  const handleGenerateSpec = async () => {
-    if (!activeProject || loading) return;
-    if (!requireApiKey()) return;
-    setLoading(true);
+  // Jalankan Stage UI/UX, Programmer, atau QA langsung di halaman yang sama
+  const handleRunStage = async (
+    stage: 'uiux' | 'programmer' | 'qa',
+    customInstruction?: string,
+    overrideSpec?: ProjectData['analystSpec'],
+    overrideUiux?: ProjectData['uiuxOutput'],
+    overrideProg?: ProjectData['programmerOutput']
+  ) => {
+    if (!activeProject) return null;
+    if (!requireApiKey()) return null;
 
-    try {
-      const res = await fetch('/api/analyst', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          mode: 'generate_spec',
-          provider: settings.provider,
-          model: settings.model,
-          apiKey: settings.apiKey,
-          demoMode: settings.demoMode,
-          customPrompt: customPrompts.analystSpec,
-          messages: activeProject.messages,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok || !data.ok) {
-        setErrorMsg(data.error || 'Gagal generate PRD & BPMN.');
-      } else if (data.spec) {
-        updateProject((p) => ({
-          ...p,
-          name: data.spec.project_title || p.name,
-          analystSpec: data.spec,
-          readiness: 100,
-          readyForSpec: true,
-        }));
-        setCanvasTab('prd');
-        setRevealKey((k) => k + 1);
-      } else {
-        setErrorMsg(data.parseWarning || 'Format JSON spec tidak valid, coba ulangi.');
-      }
-    } catch {
-      setErrorMsg('Koneksi ke server gagal.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleRunStage = async (stage: 'uiux' | 'programmer' | 'qa', customInstruction?: string) => {
-    if (!activeProject || loading) return;
-    if (!requireApiKey()) return;
+    const spec = overrideSpec ?? activeProject.analystSpec;
+    const uiuxOut = overrideUiux ?? activeProject.uiuxOutput;
+    const progOut = overrideProg ?? activeProject.programmerOutput;
 
     let context = '';
     if (stage === 'uiux') {
-      if (!activeProject.analystSpec) {
-        setErrorMsg('Selesaikan tahap Analis (Generate PRD & BPMN) terlebih dahulu.');
-        return;
+      if (!spec) {
+        setErrorMsg('Jalankan tahap Analis terlebih dahulu.');
+        return null;
       }
-      context = JSON.stringify(activeProject.analystSpec);
+      context = JSON.stringify(spec);
+      setWorkingLabel('UI/UX Designer sedang merancang design system dan prototype interaktif...');
     } else if (stage === 'programmer') {
-      if (!activeProject.analystSpec) {
-        setErrorMsg('Butuh PRD dari Analis terlebih dahulu.');
-        return;
+      if (!spec) {
+        setErrorMsg('Butuh hasil Analis terlebih dahulu.');
+        return null;
       }
       context = JSON.stringify({
-        analyst: activeProject.analystSpec,
-        uiux: activeProject.uiuxOutput
+        analyst: spec,
+        uiux: uiuxOut
           ? {
-              design_system: activeProject.uiuxOutput.design_system,
-              screens: activeProject.uiuxOutput.screens,
-              programmer_handoff: activeProject.uiuxOutput.programmer_handoff,
+              design_system: uiuxOut.design_system,
+              screens: uiuxOut.screens,
+              programmer_handoff: uiuxOut.programmer_handoff,
             }
           : null,
       });
-    } else if (stage === 'qa') {
-      if (!activeProject.programmerOutput) {
+      const prefs = activeProject.preferences ?? DEFAULT_PREFERENCES;
+      const stackOpt = LIGHTWEIGHT_STACKS.find((s) => s.id === prefs.stackId) ?? LIGHTWEIGHT_STACKS[0];
+      setWorkingLabel(`Programmer sedang menulis kode (${stackOpt.label}) dan live preview...`);
+    } else {
+      if (!progOut) {
         setErrorMsg('Generate kode di tahap Programmer terlebih dahulu.');
-        return;
+        return null;
       }
-      context = JSON.stringify({
-        prd: activeProject.analystSpec?.prd_markdown,
-        files: activeProject.programmerOutput.files,
-      });
+      context = JSON.stringify({ prd: spec?.prd_markdown, files: progOut.files });
+      setWorkingLabel('QA Engineer sedang memindai keamanan kode, menyusun test case, dan mengecek bug...');
     }
 
-    setLoading(true);
+    const prefs: ProjectPreferences = activeProject.preferences ?? DEFAULT_PREFERENCES;
+    const stackOpt = LIGHTWEIGHT_STACKS.find((s) => s.id === prefs.stackId) ?? LIGHTWEIGHT_STACKS[0];
+    const styleOpt = UI_STYLE_OPTIONS.find((u) => u.id === prefs.uiStyleId) ?? UI_STYLE_OPTIONS[0];
+    const deviceOpt = DEVICE_TARGETS.find((d) => d.id === prefs.deviceTarget) ?? DEVICE_TARGETS[0];
+
+    const autoPrefNote =
+      stage === 'uiux'
+        ? `${buildRoleSkillDirective('uiux')}\nGaya UI/UX: ${styleOpt.label} (${styleOpt.promptHint}). Target layar: ${deviceOpt.label}.`
+        : stage === 'programmer'
+          ? `${buildRoleSkillDirective('programmer')}\nBahasa/Stack wajib: ${stackOpt.label}. ${stackOpt.promptHint} Gaya UI: ${styleOpt.label}.`
+          : buildRoleSkillDirective('qa');
+
+    const instruction = [autoPrefNote, customInstruction].filter(Boolean).join('\n');
+
+    setWorkingStage(stage);
     setErrorMsg(null);
-    const instruction = customInstruction ?? stageNote.trim();
 
     try {
       const res = await fetch('/api/stage', {
@@ -336,26 +342,131 @@ export default function ProjectStudio() {
         }),
       });
       const resData = await res.json();
-      if (!res.ok || !resData.ok) {
-        setErrorMsg(resData.error || `Gagal menjalankan stage ${stage}.`);
-      } else if (resData.data) {
-        updateProject((p) => ({
-          ...p,
-          activeStage: stage,
-          ...(stage === 'uiux' ? { uiuxOutput: resData.data } : {}),
-          ...(stage === 'programmer' ? { programmerOutput: resData.data } : {}),
-          ...(stage === 'qa' ? { qaOutput: resData.data } : {}),
-        }));
-        setStageNote('');
-        setCanvasTab(stage === 'uiux' ? 'uiux' : stage === 'programmer' ? 'code' : 'qa');
-        setRevealKey((k) => k + 1);
-      } else {
-        setErrorMsg(resData.parseWarning || 'Output agent gagal diparse.');
+      if (!res.ok || !resData.ok || !resData.data) {
+        setErrorMsg(resData.error || resData.parseWarning || `Gagal menjalankan tahap ${stage}.`);
+        return null;
       }
+      updateProject((p) => ({
+        ...p,
+        activeStage: stage === 'uiux' ? 'programmer' : stage === 'programmer' ? 'qa' : 'qa',
+        ...(stage === 'uiux' ? { uiuxOutput: resData.data } : {}),
+        ...(stage === 'programmer' ? { programmerOutput: resData.data } : {}),
+        ...(stage === 'qa' ? { qaOutput: resData.data } : {}),
+      }));
+      triggerCelebrate();
+      return resData.data;
     } catch {
       setErrorMsg('Koneksi ke server gagal.');
+      return null;
     } finally {
-      setLoading(false);
+      setWorkingStage(null);
+      setWorkingLabel('');
+    }
+  };
+
+  // Kirim Prompt Utama (bisa dari Home kosong maupun floating bar bawah)
+  const handleSendPrompt = async (customText?: string) => {
+    if (!activeProject || loading) return;
+    const text = (customText ?? promptInput).trim();
+    if (!text) return;
+    if (!requireApiKey()) return;
+
+    setPromptInput('');
+    setErrorMsg(null);
+
+    const isFirstPrompt = activeProject.messages.length === 0 && !activeProject.analystSpec;
+    const nextMessages = [...activeProject.messages, { role: 'user' as const, content: text }];
+
+    updateProject((p) => ({
+      ...p,
+      name: isFirstPrompt ? text.slice(0, 36) + (text.length > 36 ? '...' : '') : p.name,
+      messages: nextMessages,
+    }));
+
+    // Jika sedang dalam mode wawancara dan belum generate spec
+    if (promptMode === 'interview' && !activeProject.analystSpec) {
+      setWorkingStage('analyst');
+      setWorkingLabel('Sistem Analis sedang membaca kebutuhan dan menyiapkan pertanyaan...');
+      try {
+        const res = await fetch('/api/analyst', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            mode: 'interview',
+            provider: settings.provider,
+            model: settings.model,
+            apiKey: settings.apiKey,
+            demoMode: settings.demoMode,
+            customPrompt: customPrompts.analystInterview,
+            messages: nextMessages,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          setErrorMsg(data.error || 'Gagal menghubungi Agent Analis.');
+        } else {
+          updateProject((p) => ({
+            ...p,
+            messages: [...nextMessages, { role: 'assistant', content: data.content }],
+            readiness: typeof data.readiness === 'number' ? data.readiness : p.readiness,
+            readyForSpec: Boolean(data.readyForSpec) || p.readyForSpec,
+          }));
+        }
+      } catch {
+        setErrorMsg('Koneksi ke server gagal.');
+      } finally {
+        setWorkingStage(null);
+        setWorkingLabel('');
+      }
+      return;
+    }
+
+    // Jika sudah ada spec dan user ketik perintah tambahan di bar bawah -> arahkan ke revisi stage terakhir
+    if (activeProject.analystSpec) {
+      if (activeProject.programmerOutput) {
+        await handleRunStage('programmer', `Revisi dari user: ${text}`);
+      } else if (activeProject.uiuxOutput) {
+        await handleRunStage('uiux', `Revisi dari user: ${text}`);
+      } else {
+        try {
+          await runAnalystSpec(nextMessages);
+          triggerCelebrate();
+        } catch (err) {
+          setErrorMsg(err instanceof Error ? err.message : 'Gagal memperbarui analisis.');
+        } finally {
+          setWorkingStage(null);
+          setWorkingLabel('');
+        }
+      }
+      return;
+    }
+
+    // Mode Guided (Default): Langsung jalankan Analis -> tampilkan hasil + kartu rekomendasi UI/UX tinggal klik!
+    if (promptMode === 'guided') {
+      try {
+        await runAnalystSpec(nextMessages);
+        triggerCelebrate();
+      } catch (err) {
+        setErrorMsg(err instanceof Error ? err.message : 'Gagal menyusun analisis sistem.');
+      } finally {
+        setWorkingStage(null);
+        setWorkingLabel('');
+      }
+      return;
+    }
+
+    // Mode Autopilot 4 Agent: Langsung jalankan Analis -> UI/UX -> Programmer -> QA berurutan di halaman yang sama
+    try {
+      const spec = await runAnalystSpec(nextMessages);
+      const uiuxOut = await handleRunStage('uiux', undefined, spec);
+      if (!uiuxOut) return;
+      const progOut = await handleRunStage('programmer', undefined, spec, uiuxOut);
+      if (!progOut) return;
+      await handleRunStage('qa', undefined, spec, uiuxOut, progOut);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Autopilot terhenti.');
+      setWorkingStage(null);
+      setWorkingLabel('');
     }
   };
 
@@ -377,41 +488,44 @@ export default function ProjectStudio() {
     URL.revokeObjectURL(url);
   };
 
-  const switchStage = (stage: AgentStageId) => {
-    updateProject((p) => ({ ...p, activeStage: stage }));
-    if (stage === 'analyst') setCanvasTab('prd');
-    if (stage === 'uiux') setCanvasTab('uiux');
-    if (stage === 'programmer') setCanvasTab('code');
-    if (stage === 'qa') setCanvasTab('qa');
-  };
-
-  const isStageDone = (id: AgentStageId) => {
-    if (!activeProject) return false;
-    if (id === 'analyst') return !!activeProject.analystSpec;
-    if (id === 'uiux') return !!activeProject.uiuxOutput;
-    if (id === 'programmer') return !!activeProject.programmerOutput;
-    return !!activeProject.qaOutput;
-  };
-
   if (!activeProject) return null;
 
+  const isBlankHome =
+    activeProject.messages.length === 0 && !activeProject.analystSpec && !loading;
+
+  const mascotMood: MascotMood = workingStage
+    ? workingStage
+    : justFinished
+      ? 'done'
+      : 'idle';
+
+  const activeProvider = PROVIDERS[settings.provider];
+  const shortModel = settings.demoMode
+    ? 'Mode Demo'
+    : activeProvider.models.find((m) => m.id === settings.model)?.id.split('/').pop() || settings.model;
+
+  const spec = activeProject.analystSpec;
+  const uiux = activeProject.uiuxOutput;
+  const prog = activeProject.programmerOutput;
+  const qa = activeProject.qaOutput;
+
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-white text-zinc-900">
-      {/* Left Sidebar: Projects */}
+    <div className="flex h-screen w-screen overflow-hidden bg-[#f5f8fc] text-slate-900">
+      {showSplash && <WelcomeSplash onFinish={() => setShowSplash(false)} />}
+
+      {/* Left Sidebar: iPhone Light Frosted Glass */}
       {sidebarOpen && (
-        <aside className="flex w-60 shrink-0 flex-col border-r border-zinc-200 bg-zinc-50/70">
-          <div className="flex h-14 items-center justify-between border-b border-zinc-200 px-4">
+        <aside className="flex w-60 shrink-0 flex-col border-r border-slate-200/80 bg-white/75 backdrop-blur-2xl">
+          <div className="flex h-14 items-center justify-between border-b border-slate-200/70 px-4">
             <div className="flex items-center gap-2">
-              <img
-                src="/logo.jpg"
-                alt="ProjectInDong Logo"
-                className="h-7 w-7 rounded-lg object-cover shadow-2xs ring-1 ring-zinc-200"
-              />
-              <span className="text-sm font-bold tracking-tight">ProjectInDong</span>
+              <MascotLogo size={30} mood={mascotMood} />
+              <span className="font-display text-sm font-bold tracking-tight text-slate-900">
+                ProjectInDong
+              </span>
             </div>
             <button
               onClick={() => setSidebarOpen(false)}
-              className="rounded-md p-1 text-zinc-400 hover:bg-zinc-200/60 hover:text-zinc-700"
+              className="rounded-lg p-1 text-slate-400 hover:bg-slate-200/60 hover:text-slate-700"
               title="Tutup sidebar"
             >
               <PanelLeftClose className="h-4 w-4" />
@@ -424,9 +538,10 @@ export default function ProjectStudio() {
                 const np = createNewProject(projects.length + 1);
                 setProjects((prev) => [np, ...prev]);
                 setActiveId(np.id);
-                setCanvasTab('prd');
+                setPromptInput('');
+                setErrorMsg(null);
               }}
-              className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 py-2 text-xs font-medium text-zinc-800 shadow-2xs hover:bg-zinc-50"
+              className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-slate-200/90 bg-white px-3 py-2 text-xs font-medium text-slate-800 shadow-2xs hover:bg-slate-50 transition"
             >
               <Plus className="h-3.5 w-3.5" />
               Project Baru
@@ -437,15 +552,18 @@ export default function ProjectStudio() {
             {projects.map((p) => (
               <div
                 key={p.id}
-                onClick={() => setActiveId(p.id)}
-                className={`group flex cursor-pointer items-center justify-between rounded-lg px-2.5 py-2 text-xs transition ${
+                onClick={() => {
+                  setActiveId(p.id);
+                  setErrorMsg(null);
+                }}
+                className={`group flex cursor-pointer items-center justify-between rounded-xl px-2.5 py-2 text-xs transition ${
                   p.id === activeProject.id
-                    ? 'bg-white font-medium text-zinc-900 shadow-2xs ring-1 ring-zinc-200'
-                    : 'text-zinc-600 hover:bg-zinc-200/50'
+                    ? 'bg-white font-medium text-slate-900 shadow-2xs ring-1 ring-slate-200/90'
+                    : 'text-slate-600 hover:bg-white/80 hover:text-slate-900'
                 }`}
               >
                 <div className="flex items-center gap-2 min-w-0">
-                  <FolderKanban className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
+                  <FolderKanban className="h-3.5 w-3.5 shrink-0 text-slate-400" />
                   <span className="truncate">{p.name}</span>
                 </div>
                 {projects.length > 1 && (
@@ -456,7 +574,7 @@ export default function ProjectStudio() {
                       setProjects(next);
                       if (p.id === activeId) setActiveId(next[0].id);
                     }}
-                    className="opacity-0 group-hover:opacity-100 rounded p-0.5 text-zinc-400 hover:text-rose-600"
+                    className="opacity-0 group-hover:opacity-100 rounded p-0.5 text-slate-400 hover:text-rose-500"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
@@ -465,10 +583,31 @@ export default function ProjectStudio() {
             ))}
           </div>
 
-          <div className="border-t border-zinc-200 p-3">
+          <div className="border-t border-slate-200/70 p-3 space-y-1">
+            <button
+              onClick={() => setSkillsOpen(true)}
+              className="flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-xs text-slate-600 hover:bg-white/80"
+            >
+              <span className="flex items-center gap-2 font-medium">
+                <Layers className="h-3.5 w-3.5 text-[#007AFF]" />
+                UI/UX Skills
+              </span>
+              <span className="rounded-md bg-sky-50 px-1.5 py-0.5 text-[10px] font-semibold text-[#007AFF]">
+                {uiuxSkills.filter((s) => s.enabled).length}
+              </span>
+            </button>
+            <button
+              onClick={() => setBrainOpen(true)}
+              className="flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-xs text-slate-600 hover:bg-white/80"
+            >
+              <span className="flex items-center gap-2 font-medium">
+                <Brain className="h-3.5 w-3.5 text-slate-500" />
+                Otak AI
+              </span>
+            </button>
             <button
               onClick={() => setSettingsOpen(true)}
-              className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-xs text-zinc-600 hover:bg-zinc-200/60"
+              className="flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-xs text-slate-600 hover:bg-white/80"
             >
               <span className="flex items-center gap-2 font-medium">
                 <Settings className="h-3.5 w-3.5" />
@@ -476,7 +615,7 @@ export default function ProjectStudio() {
               </span>
               <span
                 className={`h-2 w-2 rounded-full ${
-                  settings.apiKey ? 'bg-emerald-500' : 'bg-amber-400'
+                  hasProviderKey || settings.demoMode ? 'bg-emerald-500' : 'bg-amber-400'
                 }`}
               />
             </button>
@@ -484,138 +623,182 @@ export default function ProjectStudio() {
         </aside>
       )}
 
-      {/* Right Main Area */}
-      <div className="flex flex-1 flex-col min-w-0">
-        {/* Top Pipeline Stepper */}
-        <header className="flex h-14 shrink-0 items-center justify-between border-b border-zinc-200 bg-white px-4 gap-3">
+      {/* Main Single-Canvas Area */}
+      <div className="relative flex flex-1 flex-col min-w-0">
+        {/* Subtle daylight sky wash */}
+        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,_rgba(56,189,248,0.14)_0%,_rgba(245,248,252,0)_58%)]" />
+
+        {/* Slim Floating Top Header */}
+        <header className="relative z-10 flex h-14 shrink-0 items-center justify-between px-4 sm:px-6">
           <div className="flex items-center gap-2">
             {!sidebarOpen && (
               <button
                 onClick={() => setSidebarOpen(true)}
-                className="rounded-md p-1.5 text-zinc-500 hover:bg-zinc-100"
+                className="rounded-xl border border-white/90 bg-white/80 p-2 text-slate-600 shadow-2xs backdrop-blur-xl hover:bg-white"
               >
                 <PanelLeftOpen className="h-4 w-4" />
               </button>
             )}
-            <nav className="flex items-center gap-1 overflow-x-auto">
-              {STAGES.map((st, idx) => {
-                const active = activeProject.activeStage === st.id;
-                const done = isStageDone(st.id);
-                return (
-                  <div key={st.id} className="flex items-center gap-1">
-                    <button
-                      onClick={() => switchStage(st.id)}
-                      className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition ${
-                        active
-                          ? 'bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200'
-                          : 'text-zinc-600 hover:bg-zinc-100'
-                      }`}
-                    >
-                      <span
-                        className={`flex h-4 w-4 items-center justify-center rounded-full text-[10px] font-bold ${
-                          done
-                            ? 'bg-emerald-500 text-white'
-                            : active
-                              ? 'bg-indigo-600 text-white'
-                              : 'bg-zinc-200 text-zinc-600'
-                        }`}
-                      >
-                        {done ? <Check className="h-2.5 w-2.5" /> : st.stage}
-                      </span>
-                      <span>{st.name}</span>
-                    </button>
-                    {idx < STAGES.length - 1 && (
-                      <ArrowRight className="h-3 w-3 text-zinc-300 shrink-0" />
-                    )}
-                  </div>
-                );
-              })}
-            </nav>
+            {!isBlankHome && (
+              <div className="flex items-center gap-2 rounded-xl border border-white/90 bg-white/75 px-3 py-1.5 text-xs shadow-2xs backdrop-blur-xl">
+                <span className="font-semibold text-slate-800 truncate max-w-[200px] sm:max-w-xs">
+                  {activeProject.name}
+                </span>
+                <span className="text-slate-300">|</span>
+                <span className="text-[11px] text-slate-500">
+                  {[spec && 'Analis', uiux && 'UI/UX', prog && 'Code', qa && 'QA']
+                    .filter(Boolean)
+                    .join(' · ') || 'Memulai'}
+                </span>
+              </div>
+            )}
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-2">
             <button
               onClick={() => setSettings((s) => ({ ...s, demoMode: !s.demoMode }))}
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
+              className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-xl border px-3 py-1 text-xs font-medium backdrop-blur-xl transition ${
                 settings.demoMode
-                  ? 'border-indigo-200 bg-indigo-50 text-indigo-700'
-                  : 'border-zinc-200 text-zinc-600 hover:bg-zinc-50'
+                  ? 'border-sky-200 bg-sky-50/90 text-[#007AFF]'
+                  : 'border-white/90 bg-white/75 text-slate-600 hover:bg-white'
               }`}
-              title="Toggle Mode Demo (tanpa API Key)"
             >
               <FlaskConical className="h-3.5 w-3.5" />
-              <span className="hidden md:inline">{settings.demoMode ? 'Mode Demo: ON' : 'Mode Demo'}</span>
+              <span className="hidden sm:inline">{settings.demoMode ? 'Mode Demo: ON' : 'Mode Demo'}</span>
             </button>
-            <button
-              onClick={() => setSkillsOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 px-2.5 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50"
-              title="Kelola & Tarik Skill UI/UX dari GitHub"
-            >
-              <Layers className="h-3.5 w-3.5 text-indigo-600" />
-              <span className="hidden sm:inline">Skill UI/UX</span>
-              <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700">
-                {uiuxSkills.filter((s) => s.enabled).length}
-              </span>
-            </button>
-            <button
-              onClick={() => setBrainOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 px-2.5 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50"
-              title="Edit Otak & Preset Prompt Agent"
-            >
-              <Brain className="h-3.5 w-3.5 text-indigo-600" />
-              <span className="hidden sm:inline">Otak AI</span>
-            </button>
-            <button
-              onClick={() => setSettingsOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 px-2.5 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50"
-            >
-              <Settings className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">{hasProviderKey ? 'API Siap' : 'API Key'}</span>
-            </button>
+            {prog && (
+              <button
+                onClick={handleDownloadZip}
+                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-xl bg-slate-900 px-3 py-1 text-xs font-medium text-white shadow-xs hover:bg-slate-800 transition"
+              >
+                <Download className="h-3.5 w-3.5" />
+                Download ZIP
+              </button>
+            )}
           </div>
         </header>
 
-        {/* Split Studio Workspace */}
-        <div className="grid flex-1 min-h-0 lg:grid-cols-[400px_1fr]">
-          {/* Left Panel: Active Agent Control & Chat */}
-          <section className="flex flex-col border-r border-zinc-200 bg-white min-h-0">
-            <AgentRobot3D
-              stage={activeProject.activeStage}
-              status={loading ? 'working' : isStageDone(activeProject.activeStage) ? 'done' : 'idle'}
-              revealKey={revealKey}
-              compact={activeProject.activeStage === 'analyst'}
-            />
-            {errorMsg && (
-              <div className="mx-4 mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
-                {errorMsg}
+        {/* BODY: Blank Centered Home OR Live Unified Agent Flow */}
+        {isBlankHome ? (
+          <div className="relative z-10 flex flex-1 flex-col items-center justify-center overflow-y-auto px-5 pb-14">
+            <div className="flex w-full max-w-2xl flex-col items-center">
+              <MascotLogo size={68} mood="idle" className="mb-4" />
+
+              <h1 className="font-display text-center text-2xl sm:text-4xl font-semibold tracking-tight text-slate-900">
+                Sebaiknya kita mulai dari mana?
+              </h1>
+              <p className="mt-2.5 text-center text-sm text-slate-500 max-w-lg">
+                Tulis ide aplikasimu di bawah. Semua proses dari Analis, UI/UX, Programmer, hingga QA langsung tampil di sini.
+              </p>
+
+              {/* iPhone Frosted Glass Command Dock */}
+              <div className="mt-7 flex w-full items-center gap-2 rounded-2xl border border-white/95 bg-white/85 px-3.5 py-2.5 shadow-[0_12px_36px_rgba(15,23,42,0.08)] backdrop-blur-2xl ring-1 ring-slate-200/70 focus-within:ring-2 focus-within:ring-[#007AFF]/50 transition">
+                <button
+                  type="button"
+                  onClick={() => setSkillsOpen(true)}
+                  aria-label="Atur Skill UI/UX"
+                  title="Atur Skill UI/UX"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 hover:text-slate-900 transition"
+                >
+                  <Plus className="h-4 w-4" />
+                </button>
+
+                <input
+                  type="text"
+                  value={promptInput}
+                  onChange={(e) => setPromptInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleSendPrompt();
+                    }
+                  }}
+                  placeholder="Minta ProjectInDong buatkan aplikasi..."
+                  className="flex-1 bg-transparent text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none"
+                />
+
+                <button
+                  type="button"
+                  onClick={() => setSettingsOpen(true)}
+                  className="hidden sm:inline-flex items-center gap-1.5 rounded-lg bg-slate-100/90 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-200/70 transition"
+                >
+                  <SlidersHorizontal className="h-3 w-3 text-[#007AFF]" />
+                  {shortModel}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleSendPrompt()}
+                  disabled={!promptInput.trim()}
+                  aria-label="Kirim prompt"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#007AFF] text-white shadow-xs hover:bg-[#0066D6] disabled:opacity-35 transition"
+                >
+                  <Send className="h-4 w-4" />
+                </button>
               </div>
-            )}
 
-            {activeProject.activeStage === 'analyst' ? (
-              <>
-                {/* Analyst Readiness Bar */}
-                <div className="border-b border-zinc-100 px-4 py-3">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-semibold text-zinc-800">Wawancara Analis</span>
-                    <span className="font-medium text-indigo-600">{activeProject.readiness}% Siap</span>
-                  </div>
-                  <div className="mt-1.5 h-1.5 w-full rounded-full bg-zinc-100 overflow-hidden">
-                    <div
-                      className="h-full rounded-full bg-indigo-600 transition-all"
-                      style={{ width: `${Math.min(100, activeProject.readiness)}%` }}
-                    />
-                  </div>
-                </div>
+              {/* iOS Segmented Mode Picker */}
+              <div className="mt-4 inline-flex rounded-xl border border-slate-200/80 bg-white/75 p-1 shadow-2xs backdrop-blur-xl">
+                {(
+                  [
+                    { id: 'guided', label: 'Bertahap (Rekomendasi)' },
+                    { id: 'autopilot', label: 'Autopilot 4 Agent' },
+                    { id: 'interview', label: 'Wawancara Analis' },
+                  ] as const
+                ).map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => setPromptMode(m.id)}
+                    className={`rounded-lg px-3.5 py-1.5 text-xs font-medium transition ${
+                      promptMode === m.id
+                        ? 'bg-slate-900 text-white shadow-2xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {m.label}
+                  </button>
+                ))}
+              </div>
 
-                {/* Chat Messages */}
-                <div className="flex-1 overflow-y-auto p-4 space-y-3">
-                  {activeProject.messages.map((m, idx) => (
+              {/* Quick Ideas */}
+              <div className="mt-7 flex flex-wrap justify-center gap-2">
+                {QUICK_IDEAS.map((idea) => (
+                  <button
+                    key={idea}
+                    type="button"
+                    onClick={() => setPromptInput(idea)}
+                    className="rounded-xl border border-slate-200/80 bg-white/80 px-3.5 py-2 text-xs text-slate-700 shadow-2xs hover:border-[#007AFF]/40 hover:bg-white hover:text-slate-900 transition"
+                  >
+                    {idea}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        ) : (
+          /* LIVE UNIFIED AGENT FLOW STREAM (Semua di sini, tanpa pindah Studio!) */
+          <div className="relative z-10 flex flex-1 flex-col min-h-0">
+            <div className="flex-1 overflow-y-auto px-4 sm:px-6 pb-28 pt-2">
+              <div className="mx-auto max-w-4xl space-y-5">
+                {errorMsg && (
+                  <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700">
+                    {errorMsg}
+                  </div>
+                )}
+
+                {/* Chat / Prompt History */}
+                {activeProject.messages.map((m, idx) => (
+                  <div
+                    key={idx}
+                    className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start items-start gap-3'}`}
+                  >
+                    {m.role === 'assistant' && <MascotLogo size={36} mood="idle" className="mt-1" />}
                     <div
-                      key={idx}
-                      className={`rounded-xl px-3.5 py-2.5 text-xs leading-relaxed ${
+                      className={`max-w-[85%] rounded-2xl px-4 py-3 text-sm leading-relaxed ${
                         m.role === 'user'
-                          ? 'ml-8 bg-zinc-900 text-white'
-                          : 'mr-4 border border-zinc-200 bg-zinc-50 text-zinc-800 prose prose-xs prose-zinc max-w-none'
+                          ? 'bg-slate-900 text-white shadow-xs'
+                          : 'border border-white/90 bg-white/85 text-slate-800 shadow-2xs backdrop-blur-xl prose prose-sm prose-slate max-w-none'
                       }`}
                     >
                       {m.role === 'user' ? (
@@ -624,201 +807,560 @@ export default function ProjectStudio() {
                         <ReactMarkdown remarkPlugins={[remarkGfm]}>{m.content}</ReactMarkdown>
                       )}
                     </div>
-                  ))}
-                  {loading && (
-                    <div className="flex items-center gap-2 text-xs text-zinc-400 px-2">
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      Analis sedang berpikir...
-                    </div>
-                  )}
-                  <div ref={chatEndRef} />
-                </div>
-
-                {/* Generate Spec Action + Chat Input */}
-                <div className="border-t border-zinc-200 p-3 space-y-2.5 bg-zinc-50/50">
-                  <div className="flex gap-2">
-                    <button
-                      onClick={handleGenerateSpec}
-                      disabled={loading || activeProject.messages.length < 2}
-                      className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-medium text-white hover:bg-indigo-700 disabled:opacity-40"
-                    >
-                      <Sparkles className="h-3.5 w-3.5" />
-                      {activeProject.analystSpec ? 'Regenerate PRD & BPMN' : 'Generate PRD & BPMN'}
-                    </button>
-                    {activeProject.analystSpec && (
-                      <button
-                        onClick={() => switchStage('uiux')}
-                        className="inline-flex items-center gap-1 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-xs font-medium text-zinc-800 hover:bg-zinc-50"
-                      >
-                        Lanjut UI/UX
-                        <ArrowRight className="h-3.5 w-3.5" />
-                      </button>
-                    )}
                   </div>
+                ))}
 
-                  <div className="flex items-end gap-2">
-                    <textarea
-                      rows={2}
-                      value={input}
-                      onChange={(e) => setInput(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' && !e.shiftKey) {
-                          e.preventDefault();
-                          handleSendInterview();
+                {/* If in Interview mode and no spec yet: Offer 1-click Generate PRD */}
+                {!spec && activeProject.messages.length > 0 && !loading && (
+                  <div className="flex items-center justify-between rounded-2xl border border-white/90 bg-white/80 px-4 py-3 shadow-2xs backdrop-blur-xl">
+                    <div className="text-xs text-slate-600">
+                      Kelengkapan wawancara: <strong className="text-slate-900">{activeProject.readiness}%</strong>
+                    </div>
+                    <button
+                      onClick={async () => {
+                        try {
+                          await runAnalystSpec(activeProject.messages);
+                          triggerCelebrate();
+                        } catch (err) {
+                          setErrorMsg(err instanceof Error ? err.message : 'Gagal generate PRD.');
+                        } finally {
+                          setWorkingStage(null);
+                          setWorkingLabel('');
                         }
                       }}
-                      placeholder="Jawab pertanyaan Analis atau tulis ide aplikasi..."
-                      className="flex-1 resize-none rounded-lg border border-zinc-200 bg-white px-3 py-2 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-indigo-500 focus:outline-none"
-                    />
-                    <button
-                      onClick={handleSendInterview}
-                      disabled={loading || !input.trim()}
-                      className="rounded-lg bg-zinc-900 p-2.5 text-white hover:bg-zinc-800 disabled:opacity-40"
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#007AFF] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0066D6] transition"
                     >
-                      <Send className="h-4 w-4" />
+                      Buat PRD &amp; Diagram Sekarang
+                      <ArrowRight className="h-3.5 w-3.5" />
                     </button>
                   </div>
-                </div>
-              </>
-            ) : (
-              /* Control Panel for UI/UX, Programmer, QA */
-              <div className="flex flex-1 flex-col justify-between overflow-y-auto p-5 gap-4">
-                <div className="space-y-4">
-                  <div>
-                    <span className="rounded-md bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700">
-                      Stage {BRAIN_REGISTRY[activeProject.activeStage].stage}
-                    </span>
-                    <h2 className="mt-2 text-base font-bold text-zinc-900">
-                      {BRAIN_REGISTRY[activeProject.activeStage].name}
-                    </h2>
-                    <p className="mt-1 text-xs text-zinc-500 leading-relaxed">
-                      {BRAIN_REGISTRY[activeProject.activeStage].description}
-                    </p>
-                  </div>
+                )}
 
-                  {activeProject.activeStage === 'uiux' && (
-                    <div className="rounded-xl border border-zinc-200 bg-zinc-50/70 p-3 space-y-2.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-600">
-                          Skill UI/UX Aktif ({uiuxSkills.filter((s) => s.enabled).length}/{uiuxSkills.length})
-                        </span>
-                        <div className="flex items-center gap-2">
-                          {uiuxSkills.some((s) => !s.enabled) && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setUiuxSkills((prev) => prev.map((item) => ({ ...item, enabled: true })))
-                              }
-                              className="text-[11px] font-semibold text-emerald-600 hover:text-emerald-700"
-                            >
-                              Aktifkan Semua
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => setSkillsOpen(true)}
-                            className="text-[11px] font-semibold text-indigo-600 hover:text-indigo-700"
-                          >
-                            Tarik GitHub / Kelola →
-                          </button>
+                {/* ===== STEP 1: HASIL ANALIS SISTEM (INLINE) ===== */}
+                {spec && (
+                  <section className="rounded-3xl border border-white/95 bg-white/85 p-5 sm:p-6 shadow-[0_12px_36px_rgba(15,23,42,0.06)] backdrop-blur-2xl animate-bimsalabim space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3.5">
+                      <div className="flex items-center gap-3">
+                        <MascotLogo size={40} mood="idle" />
+                        <div>
+                          <div className="text-[11px] font-semibold uppercase tracking-wider text-[#007AFF]">
+                            Tahap 1 · Hasil Analis Sistem
+                          </div>
+                          <h2 className="font-display text-lg font-semibold text-slate-900">
+                            {spec.project_title}
+                          </h2>
                         </div>
                       </div>
-                      <div className="flex flex-wrap gap-1.5">
-                        {uiuxSkills.map((sk) => (
+                      <div className="flex flex-wrap gap-1 rounded-xl bg-slate-100/90 p-1">
+                        {(
+                          [
+                            { id: 'prd', label: 'PRD' },
+                            { id: 'bpmn', label: 'BPMN' },
+                            { id: 'erd', label: 'ERD' },
+                            { id: 'sequence', label: 'Sequence' },
+                            { id: 'usecase', label: 'Use Case' },
+                            { id: 'dfd', label: 'DFD' },
+                            { id: 'plan', label: 'Risiko & Sprint' },
+                          ] as const
+                        ).map((t) => (
                           <button
-                            key={sk.id}
-                            type="button"
-                            onClick={() =>
-                              setUiuxSkills((prev) =>
-                                prev.map((item) =>
-                                  item.id === sk.id ? { ...item, enabled: !item.enabled } : item
-                                )
-                              )
-                            }
-                            className={`rounded-lg border px-2 py-1 text-[11px] font-medium transition ${
-                              sk.enabled
-                                ? 'border-indigo-200 bg-indigo-50 text-indigo-700'
-                                : 'border-zinc-200 bg-white text-zinc-400 hover:text-zinc-700'
+                            key={t.id}
+                            onClick={() => setAnalystTab(t.id)}
+                            className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+                              analystTab === t.id
+                                ? 'bg-white text-slate-900 shadow-2xs'
+                                : 'text-slate-600 hover:text-slate-900'
                             }`}
-                            title={sk.description}
                           >
-                            {sk.enabled ? '✓ ' : '+ '}
-                            {sk.name}
+                            {t.label}
                           </button>
                         ))}
                       </div>
                     </div>
-                  )}
 
-                  <div>
-                    <label className="block text-xs font-medium text-zinc-700 mb-1.5">
-                      Catatan / Instruksi Revisi (Opsional)
-                    </label>
-                    <textarea
-                      rows={5}
-                      value={stageNote}
-                      onChange={(e) => setStageNote(e.target.value)}
-                      placeholder={
-                        activeProject.activeStage === 'uiux'
-                          ? 'Contoh: Pakai nuansa biru bersih, sidebar minimalis, ada kartu ringkasan di atas...'
-                          : activeProject.activeStage === 'programmer'
-                            ? 'Contoh: Tambahkan fitur filter tanggal, export CSV, dan dark mode toggle...'
-                            : 'Contoh: Fokus cek validasi form, perhitungan harga, dan keamanan XSS...'
-                      }
-                      className="w-full rounded-xl border border-zinc-200 bg-white p-3 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-indigo-500 focus:outline-none"
-                    />
-                  </div>
-
-                  <button
-                    onClick={() => handleRunStage(activeProject.activeStage as 'uiux' | 'programmer' | 'qa')}
-                    disabled={loading}
-                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
-                  >
-                    {loading ? (
-                      <>
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                        Agent sedang bekerja...
-                      </>
-                    ) : (
-                      <>
-                        <Sparkles className="h-4 w-4" />
-                        {isStageDone(activeProject.activeStage)
-                          ? `Regenerate ${BRAIN_REGISTRY[activeProject.activeStage].name}`
-                          : `Jalankan ${BRAIN_REGISTRY[activeProject.activeStage].name}`}
-                      </>
+                    {analystTab === 'prd' && (
+                      <div className="space-y-3">
+                        <p className="text-sm text-slate-600 leading-relaxed">{spec.summary}</p>
+                        <div className="prose prose-sm prose-slate max-w-none rounded-2xl border border-slate-100 bg-slate-50/60 p-4">
+                          <ReactMarkdown remarkPlugins={[remarkGfm]}>{spec.prd_markdown}</ReactMarkdown>
+                        </div>
+                      </div>
                     )}
-                  </button>
-                </div>
+                    {analystTab === 'bpmn' && (
+                      <MermaidViewer title="BPMN / Alur Proses Bisnis" chart={spec.diagrams?.bpmn_mermaid || ''} />
+                    )}
+                    {analystTab === 'erd' && (
+                      <MermaidViewer title="ERD Database" chart={spec.diagrams?.erd_mermaid || ''} />
+                    )}
+                    {analystTab === 'sequence' && (
+                      <MermaidViewer title="Sequence Diagram" chart={spec.diagrams?.sequence_mermaid || ''} />
+                    )}
+                    {analystTab === 'usecase' && (
+                      <MermaidViewer title="Use Case Diagram" chart={spec.diagrams?.usecase_mermaid || ''} />
+                    )}
+                    {analystTab === 'dfd' && (
+                      <MermaidViewer title="Data Flow Diagram (DFD)" chart={spec.diagrams?.dfd_mermaid || ''} />
+                    )}
+                    {analystTab === 'plan' && (
+                      <div className="grid gap-4 md:grid-cols-2">
+                        <div className="space-y-2">
+                          <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                            Analisis Risiko
+                          </h3>
+                          {spec.risks?.map((r, i) => (
+                            <div key={i} className="rounded-xl border border-slate-100 bg-slate-50 p-3 text-xs">
+                              <div className="font-semibold text-slate-900">{r.risk}</div>
+                              <div className="mt-1 text-slate-600">Mitigasi: {r.mitigation}</div>
+                            </div>
+                          ))}
+                        </div>
+                        <div className="space-y-2">
+                          <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                            Estimasi Sprint
+                          </h3>
+                          {spec.sprint_plan?.map((sp, i) => (
+                            <div key={i} className="rounded-xl border border-slate-100 bg-slate-50 p-3 text-xs">
+                              <div className="flex justify-between font-semibold text-slate-900">
+                                <span>
+                                  {sp.sprint}: {sp.focus}
+                                </span>
+                                <span className="text-[#007AFF]">{sp.estimate_days} hari</span>
+                              </div>
+                              <ul className="mt-1 list-disc pl-4 text-slate-600">
+                                {sp.deliverables?.map((d, j) => (
+                                  <li key={j}>{d}</li>
+                                ))}
+                              </ul>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
 
-                {BRAIN_REGISTRY[activeProject.activeStage].nextStage && isStageDone(activeProject.activeStage) && (
-                  <button
-                    onClick={() => switchStage(BRAIN_REGISTRY[activeProject.activeStage].nextStage!)}
-                    className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-zinc-200 bg-zinc-50 px-4 py-2.5 text-xs font-semibold text-zinc-800 hover:bg-zinc-100"
-                  >
-                    Lanjut ke {BRAIN_REGISTRY[BRAIN_REGISTRY[activeProject.activeStage].nextStage!].name}
-                    <ArrowRight className="h-3.5 w-3.5" />
-                  </button>
+                    {/* REKOMENDASI INTERAKTIF -> TAHAP 2 (UI/UX) */}
+                    <div className="rounded-2xl border border-sky-100 bg-sky-50/50 p-4 space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <div className="text-xs font-semibold text-slate-900">
+                            Rekomendasi Berikutnya: Desain UI/UX &amp; Prototype
+                          </div>
+                          <div className="text-[11px] text-slate-500">
+                            Pilih gaya tampilan dan target layar, lalu klik jalankan.
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setSkillsOpen(true)}
+                          className="text-xs font-semibold text-[#007AFF] hover:underline"
+                        >
+                          Skill UI/UX ({uiuxSkills.filter((s) => s.enabled).length})
+                        </button>
+                      </div>
+
+                      <div className="flex flex-wrap gap-1.5">
+                        {UI_STYLE_OPTIONS.map((u) => {
+                          const active = (activeProject.preferences?.uiStyleId ?? DEFAULT_PREFERENCES.uiStyleId) === u.id;
+                          return (
+                            <button
+                              key={u.id}
+                              type="button"
+                              onClick={() => updatePreferences({ uiStyleId: u.id })}
+                              className={`rounded-xl border px-3 py-1.5 text-xs font-medium transition ${
+                                active
+                                  ? 'border-[#007AFF] bg-[#007AFF] text-white'
+                                  : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
+                              }`}
+                            >
+                              {u.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                        <div className="flex flex-wrap gap-1.5">
+                          {DEVICE_TARGETS.map((d) => {
+                            const active =
+                              (activeProject.preferences?.deviceTarget ?? DEFAULT_PREFERENCES.deviceTarget) === d.id;
+                            return (
+                              <button
+                                key={d.id}
+                                type="button"
+                                onClick={() => updatePreferences({ deviceTarget: d.id })}
+                                className={`rounded-lg px-2.5 py-1 text-[11px] font-medium transition ${
+                                  active
+                                    ? 'bg-slate-900 text-white'
+                                    : 'bg-white text-slate-600 border border-slate-200'
+                                }`}
+                              >
+                                {d.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        <button
+                          type="button"
+                          disabled={loading}
+                          onClick={() => handleRunStage('uiux')}
+                          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#007AFF] px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-[#0066D6] disabled:opacity-40 transition"
+                        >
+                          {uiux ? (
+                            <>
+                              <RotateCcw className="h-3.5 w-3.5" />
+                              Buat Ulang UI/UX
+                            </>
+                          ) : (
+                            <>
+                              Lanjut Desain UI/UX
+                              <ArrowRight className="h-3.5 w-3.5" />
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    </div>
+                  </section>
                 )}
-              </div>
-            )}
-          </section>
 
-          {/* Right Panel: Live Canvas */}
-          <main className="min-h-0 overflow-hidden">
-            <StudioCanvas
-              project={activeProject}
-              activeTab={canvasTab}
-              revealKey={revealKey}
-              onTabChange={setCanvasTab}
-              onDownloadZip={handleDownloadZip}
-              onSendBugsToProgrammer={(bugPrompt) => {
-                updateProject((p) => ({ ...p, activeStage: 'programmer' }));
-                setStageNote(bugPrompt);
-                handleRunStage('programmer', bugPrompt);
-              }}
-            />
-          </main>
-        </div>
+                {/* ===== STEP 2: HASIL UI/UX DESIGNER (INLINE) ===== */}
+                {uiux && (
+                  <section className="rounded-3xl border border-white/95 bg-white/85 p-5 sm:p-6 shadow-[0_12px_36px_rgba(15,23,42,0.06)] backdrop-blur-2xl animate-bimsalabim space-y-4">
+                    <div className="flex items-center gap-3 border-b border-slate-100 pb-3">
+                      <MascotLogo size={40} mood="idle" />
+                      <div>
+                        <div className="text-[11px] font-semibold uppercase tracking-wider text-[#007AFF]">
+                          Tahap 2 · Hasil UI/UX Designer
+                        </div>
+                        <h2 className="font-display text-lg font-semibold text-slate-900">
+                          Design System &amp; Prototype Interaktif
+                        </h2>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap gap-2">
+                      {uiux.design_system?.palette?.map((c, i) => (
+                        <div
+                          key={i}
+                          className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
+                        >
+                          <span className="h-4 w-4 rounded-full border border-slate-200" style={{ backgroundColor: c.hex }} />
+                          <span className="font-medium text-slate-800">{c.name}</span>
+                          <span className="text-slate-400 font-mono text-[11px]">{c.hex}</span>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+                      <iframe
+                        title="UI/UX Live Prototype"
+                        srcDoc={uiux.preview_html}
+                        sandbox="allow-scripts"
+                        className="h-[460px] w-full bg-white"
+                      />
+                    </div>
+
+                    {/* REKOMENDASI INTERAKTIF -> TAHAP 3 (PROGRAMMER + PILIH BAHASA RINGAN) */}
+                    <div className="rounded-2xl border border-sky-100 bg-sky-50/50 p-4 space-y-3">
+                      <div>
+                        <div className="text-xs font-semibold text-slate-900">
+                          Rekomendasi Berikutnya: Bangun Kode Aplikasi (Programmer)
+                        </div>
+                        <div className="text-[11px] text-slate-500">
+                          Pilih bahasa pemrograman ringan yang diinginkan, lalu klik jalankan.
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap gap-1.5">
+                        {LIGHTWEIGHT_STACKS.map((st) => {
+                          const active = (activeProject.preferences?.stackId ?? DEFAULT_PREFERENCES.stackId) === st.id;
+                          return (
+                            <button
+                              key={st.id}
+                              type="button"
+                              onClick={() => updatePreferences({ stackId: st.id })}
+                              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition ${
+                                active
+                                  ? 'border-[#007AFF] bg-[#007AFF] text-white'
+                                  : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
+                              }`}
+                            >
+                              <span>{st.label}</span>
+                              <span
+                                className={`rounded px-1.5 py-0.5 text-[10px] ${
+                                  active ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-500'
+                                }`}
+                              >
+                                {st.badge}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <div className="flex justify-end">
+                        <button
+                          type="button"
+                          disabled={loading}
+                          onClick={() => handleRunStage('programmer')}
+                          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#007AFF] px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-[#0066D6] disabled:opacity-40 transition"
+                        >
+                          {prog ? (
+                            <>
+                              <RotateCcw className="h-3.5 w-3.5" />
+                              Generate Ulang Kode
+                            </>
+                          ) : (
+                            <>
+                              Lanjut Bangun Kode
+                              <ArrowRight className="h-3.5 w-3.5" />
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    </div>
+                  </section>
+                )}
+
+                {/* ===== STEP 3: HASIL PROGRAMMER (INLINE) ===== */}
+                {prog && (
+                  <section className="rounded-3xl border border-white/95 bg-white/85 p-5 sm:p-6 shadow-[0_12px_36px_rgba(15,23,42,0.06)] backdrop-blur-2xl animate-bimsalabim space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
+                      <div className="flex items-center gap-3">
+                        <MascotLogo size={40} mood="idle" />
+                        <div>
+                          <div className="text-[11px] font-semibold uppercase tracking-wider text-[#007AFF]">
+                            Tahap 3 · Hasil Programmer
+                          </div>
+                          <h2 className="font-display text-lg font-semibold text-slate-900">
+                            Live App &amp; Source Code ({prog.files?.length || 0} File)
+                          </h2>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <div className="inline-flex rounded-xl bg-slate-100 p-1">
+                          <button
+                            onClick={() => setCodeViewMode('preview')}
+                            className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium ${
+                              codeViewMode === 'preview' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600'
+                            }`}
+                          >
+                            <Eye className="h-3.5 w-3.5" />
+                            Preview
+                          </button>
+                          <button
+                            onClick={() => setCodeViewMode('files')}
+                            className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium ${
+                              codeViewMode === 'files' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600'
+                            }`}
+                          >
+                            <FileCode className="h-3.5 w-3.5" />
+                            Kode
+                          </button>
+                        </div>
+                        <button
+                          onClick={handleDownloadZip}
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                        >
+                          <Download className="h-3.5 w-3.5" />
+                          ZIP
+                        </button>
+                      </div>
+                    </div>
+
+                    {codeViewMode === 'preview' ? (
+                      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+                        <iframe
+                          title="Live App Preview"
+                          srcDoc={prog.preview_html}
+                          sandbox="allow-scripts allow-forms allow-modals"
+                          className="h-[480px] w-full bg-white"
+                        />
+                      </div>
+                    ) : (
+                      <div className="grid gap-3 md:grid-cols-[200px_1fr] overflow-hidden rounded-2xl border border-slate-200 bg-white min-h-[380px]">
+                        <div className="border-r border-slate-200 bg-slate-50 p-2.5 space-y-1">
+                          {prog.files?.map((f, idx) => (
+                            <button
+                              key={f.path}
+                              onClick={() => setSelectedFileIdx(idx)}
+                              className={`w-full text-left rounded-lg px-2.5 py-1.5 font-mono text-xs truncate ${
+                                selectedFileIdx === idx
+                                  ? 'bg-[#007AFF] text-white font-semibold'
+                                  : 'text-slate-700 hover:bg-slate-200/60'
+                              }`}
+                            >
+                              {f.path}
+                            </button>
+                          ))}
+                        </div>
+                        <div className="overflow-auto bg-slate-950 p-4">
+                          <pre className="text-xs text-slate-100 leading-relaxed">
+                            <code>{prog.files?.[selectedFileIdx]?.content || ''}</code>
+                          </pre>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* REKOMENDASI INTERAKTIF -> TAHAP 4 (QA) */}
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-sky-100 bg-sky-50/50 p-4">
+                      <div>
+                        <div className="text-xs font-semibold text-slate-900">
+                          Rekomendasi Berikutnya: Audit Kualitas &amp; Keamanan (QA)
+                        </div>
+                        <div className="text-[11px] text-slate-500">
+                          Cek kecocokan dengan PRD, test case, dan potensi bug sebelum dirilis.
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={loading}
+                        onClick={() => handleRunStage('qa')}
+                        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#007AFF] px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-[#0066D6] disabled:opacity-40 transition"
+                      >
+                        {qa ? 'Audit Ulang (QA)' : 'Jalankan Audit QA'}
+                        <ArrowRight className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </section>
+                )}
+
+                {/* ===== STEP 4: HASIL QA & TESTING (INLINE) ===== */}
+                {qa && (
+                  <section className="rounded-3xl border border-white/95 bg-white/85 p-5 sm:p-6 shadow-[0_12px_36px_rgba(15,23,42,0.06)] backdrop-blur-2xl animate-bimsalabim space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
+                      <div className="flex items-center gap-3">
+                        <MascotLogo size={40} mood="done" />
+                        <div>
+                          <div className="text-[11px] font-semibold uppercase tracking-wider text-emerald-600">
+                            Tahap 4 · Laporan QA &amp; Testing
+                          </div>
+                          <h2 className="font-display text-lg font-semibold text-slate-900">
+                            Skor Kualitas: {qa.overall_score} / 100
+                          </h2>
+                        </div>
+                      </div>
+                      {qa.bugs?.length > 0 && (
+                        <button
+                          onClick={() => {
+                            const bugPrompt = qa.bugs
+                              .map((b) => `- [${b.severity}] ${b.file}: ${b.title}. Fix: ${b.fix_suggestion}`)
+                              .join('\n');
+                            handleRunStage('programmer', `Perbaiki temuan bug QA berikut:\n${bugPrompt}`);
+                          }}
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+                        >
+                          <Wrench className="h-3.5 w-3.5" />
+                          Perbaiki {qa.bugs.length} Bug Otomatis
+                        </button>
+                      )}
+                    </div>
+
+                    <p className="text-sm text-slate-600">{qa.summary}</p>
+
+                    {qa.bugs?.length > 0 && (
+                      <div className="space-y-2">
+                        {qa.bugs.map((b) => (
+                          <div key={b.id} className="rounded-xl border border-amber-200/80 bg-amber-50/50 p-3 text-xs">
+                            <div className="flex items-center gap-2 font-semibold text-slate-900">
+                              <AlertTriangle className="h-3.5 w-3.5 text-amber-600" />
+                              <span>{b.title}</span>
+                              <span className="ml-auto font-mono text-[11px] text-slate-500">{b.file}</span>
+                            </div>
+                            <p className="mt-1 text-slate-600">{b.fix_suggestion}</p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    <div className="divide-y divide-slate-100 rounded-2xl border border-slate-200 bg-white overflow-hidden">
+                      {qa.test_cases?.map((tc) => (
+                        <div key={tc.id} className="flex items-center justify-between gap-3 px-4 py-2.5 text-xs">
+                          <div>
+                            <div className="font-semibold text-slate-800">
+                              {tc.id}: {tc.scenario}
+                            </div>
+                            <div className="text-slate-500">{tc.expected}</div>
+                          </div>
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium shrink-0 ${
+                              tc.status === 'pass'
+                                ? 'bg-emerald-50 text-emerald-700'
+                                : tc.status === 'warn'
+                                  ? 'bg-amber-50 text-amber-700'
+                                  : 'bg-rose-50 text-rose-700'
+                            }`}
+                          >
+                            <CheckCircle2 className="h-3 w-3" />
+                            {tc.status.toUpperCase()}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+                )}
+
+                {/* LIVE ANIMATED LOADING CARD (Animasi maskot berubah tiap perintah/stage!) */}
+                {loading && workingStage && (
+                  <div className="relative overflow-hidden rounded-3xl border border-white/95 bg-white/90 p-5 shadow-[0_12px_36px_rgba(14,165,233,0.12)] backdrop-blur-2xl">
+                    <div className="absolute inset-x-0 top-0 h-1 overflow-hidden bg-sky-100">
+                      <div className="h-full w-1/3 progress-sweep" />
+                    </div>
+                    <div className="flex items-center gap-4">
+                      <MascotLogo size={64} mood={workingStage} />
+                      <div className="space-y-1">
+                        <div className="text-xs font-semibold uppercase tracking-wider text-[#007AFF]">
+                          {workingStage === 'analyst'
+                            ? 'Sistem Analis Berpikir'
+                            : workingStage === 'uiux'
+                              ? 'UI/UX Designer Merancang'
+                              : workingStage === 'programmer'
+                                ? 'Programmer Menulis Kode'
+                                : 'QA Engineer Mengaudit'}
+                        </div>
+                        <p className="text-sm font-medium text-slate-800">{workingLabel}</p>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                <div ref={feedEndRef} />
+              </div>
+            </div>
+
+            {/* FLOATING BOTTOM FROSTED GLASS PROMPT BAR */}
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#f5f8fc] via-[#f5f8fc]/90 to-transparent px-4 pb-4 pt-6">
+              <div className="pointer-events-auto mx-auto flex max-w-3xl items-center gap-2 rounded-2xl border border-white/95 bg-white/85 px-3.5 py-2 shadow-[0_12px_36px_rgba(15,23,42,0.1)] backdrop-blur-2xl ring-1 ring-slate-200/80 focus-within:ring-2 focus-within:ring-[#007AFF]/50">
+                <input
+                  type="text"
+                  value={promptInput}
+                  onChange={(e) => setPromptInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleSendPrompt();
+                    }
+                  }}
+                  placeholder={
+                    !spec
+                      ? 'Jawab Analis atau tambahkan detail ide...'
+                      : 'Ketik revisi (contoh: tambah fitur export PDF atau ubah warna)...'
+                  }
+                  className="flex-1 bg-transparent text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => handleSendPrompt()}
+                  disabled={loading || !promptInput.trim()}
+                  aria-label="Kirim"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#007AFF] text-white hover:bg-[#0066D6] disabled:opacity-35 transition"
+                >
+                  <Send className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
 
       <SettingsModal
@@ -839,7 +1381,7 @@ export default function ProjectStudio() {
       <UiuxSkillsModal
         open={skillsOpen}
         skills={uiuxSkills}
-        githubToken={settings.provider === 'github' ? settings.apiKey : undefined}
+        githubToken={settings.provider === 'github' ? settings.apiKey : ''}
         onChange={setUiuxSkills}
         onClose={() => setSkillsOpen(false)}
       />

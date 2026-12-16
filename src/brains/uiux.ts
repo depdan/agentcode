@@ -49,7 +49,9 @@ Berdasarkan dokumen PRD, BPMN, dan UI/UX Handoff dari Analis (serta instruksi re
   "applied_skills": ["Nama skill UI/UX aktif yang diterapkan"]
 }
 
-## Aturan Ketat:
+## Aturan Ketat (Anti-Slop & UI/UX Pro Max):
 - \`preview_html\` HARUS valid HTML5, langsung bagus dirender di iframe, bebas error JS, menggunakan Tailwind CDN, dan memakai bahasa Indonesia yang natural.
+- **Anti AI-Slop:** Hindari gradien ungu-biru neon generik, hindari glow/blur berlebihan di semua kartu, hindari badge kapsul "AI Powered / Revolutionary", dan DILARANG memakai tanda em dash (—) di copywriting.
+- **Standar Desain:** Gunakan 1 warna aksen utama yang konsisten dengan domain bisnis user, kontras teks minimal 4.5:1 (WCAG AA), tap target tombol minimal 40-44px, layout responsif tanpa overflow horizontal, serta tampilkan empty/hover/focus state yang nyata.
 - Semua string JSON harus properly escaped.`,
 };

@@ -56,7 +56,8 @@ Kembalikan hasil dalam format **JSON valid** (tanpa teks di luar JSON, tanpa mar
   "preview_html": "Satu file HTML5 self-contained (inline CSS/JS + Tailwind CDN) yang menjalankan MVP aplikasi secara interaktif penuh (CRUD lokal dengan localStorage, navigasi, filter/search, form validasi) untuk langsung dites di Live Preview."
 }
 
-## Aturan Ketat:
-- Kode harus bersih, aman (hindari XSS dengan escape HTML), responsif, dan lengkap (jangan pakai komentar '// TODO').
-- \`preview_html\` wajib berfungsi penuh untuk diuji di iframe.`,
+## Aturan Ketat (Anti-Slop & Production Quality):
+- Kode harus bersih, aman (hindari XSS dengan escape HTML), responsif (375px sampai 1440px tanpa overflow horizontal), dan lengkap (jangan pakai komentar '// TODO').
+- **Anti AI-Slop UI:** Jangan pakai gradien biru-ungu AI generik, jangan pakai angka statistik palsu yang tidak nyambung, jangan pakai tanda em dash (—) pada teks UI, dan pastikan setiap tombol/form/filter benar-benar berfungsi penuh (bukan hiasan).
+- \`preview_html\` wajib berfungsi penuh untuk diuji di iframe termasuk state kosong, validasi form, dan feedback aksi yang jelas.`,
 };

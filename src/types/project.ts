@@ -1,5 +1,6 @@
 import type { ProviderId } from '@/config/providers';
 import type { AgentStageId } from '@/brains/registry';
+import type { ProjectPreferences } from '@/config/projectOptions';
 import type { AnalystPresetId, AnalystSpec } from '@/brains/analyst';
 import type { UiuxOutput } from '@/brains/uiux';
 export type { UiuxSkill } from '@/brains/uiuxSkills';
@@ -35,4 +36,5 @@ export interface ProjectData {
   uiuxOutput: UiuxOutput | null;
   programmerOutput: ProgrammerOutput | null;
   qaOutput: QaOutput | null;
+  preferences?: ProjectPreferences;
 }
