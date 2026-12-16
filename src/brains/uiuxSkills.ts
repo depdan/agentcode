@@ -21,6 +21,32 @@ export const DEFAULT_GITHUB_UIUX_REPO = 'https://github.com/Randianugraha/ui-ux'
 
 export const BUILTIN_UIUX_SKILLS: UiuxSkill[] = [
   {
+    id: 'skill_pinterest_reference',
+    name: 'Pinterest Design Reference & Visual DNA',
+    category: 'Reference',
+    badge: 'Pinterest',
+    description: 'Mengambil inspirasi visual dari Pinterest sesuai domain proyek lalu menerjemahkan DNA visualnya ke palet, tipografi, dan komposisi layout.',
+    instructions: `Gunakan referensi visual Pinterest yang diberikan di konteks proyek untuk membentuk arah estetika:
+- Ekstrak DNA Visual dari referensi Pinterest (arah estetika, proporsi warna 60-30-10, gaya kartu/tabel, tipografi, dan ritme whitespace) tanpa meniru mentah-mentah.
+- Pastikan seluruh warna hasil adaptasi Pinterest tetap lolos kontras WCAG 2.1 AA (minimal 4.5:1 untuk teks).
+- Cantumkan referensi Pinterest yang dipakai beserta alasan adaptasinya di field \`pinterest_references\` pada JSON output.`,
+    enabled: true,
+    source: 'builtin',
+  },
+  {
+    id: 'skill_analyst_traceability',
+    name: 'Analyst Flow & BPMN Traceability',
+    category: 'UX Flow',
+    badge: '1:1 Analis',
+    description: 'Memastikan 100% halaman, role aktor, dan langkah alur BPMN dari Analis terpetakan ke layar UI dan navigasi prototype.',
+    instructions: `Wajib menjaga keterlacakan 1:1 antara dokumen Analis dan Desain UI/UX:
+- Setiap halaman di \`uiux_handoff.pages\` dari Analis WAJIB hadir di array \`screens[]\` dan dapat dibuka lewat tab/navigasi interaktif di \`preview_html\`.
+- Setiap langkah inti pada \`bpmn_mermaid\` dan \`uiux_handoff.user_flows\` WAJIB dipetakan di \`flow_mapping[]\` dan bisa disimulasikan di prototype.
+- Gunakan nama aplikasi, aktor/role, metrik KPI, kolom tabel, dan tombol aksi yang 100% sesuai domain proyek dari Analis (dilarang membuat template generik atau UI di luar konteks PRD).`,
+    enabled: true,
+    source: 'builtin',
+  },
+  {
     id: 'skill_design_tokens',
     name: 'Design Tokens & Color System',
     category: 'Foundation',

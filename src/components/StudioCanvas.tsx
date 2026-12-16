@@ -38,7 +38,7 @@ export default function StudioCanvas({
   onDownloadZip,
   onSendBugsToProgrammer,
 }: StudioCanvasProps) {
-  const [diagramSubTab, setDiagramSubTab] = useState<'bpmn' | 'erd' | 'sequence' | 'usecase' | 'dfd'>('bpmn');
+  const [diagramSubTab, setDiagramSubTab] = useState<'usecase' | 'activity' | 'navigation' | 'bpmn' | 'erd' | 'sequence' | 'dfd'>('usecase');
   const [codeViewMode, setCodeViewMode] = useState<'preview' | 'files'>('preview');
   const [selectedFileIdx, setSelectedFileIdx] = useState(0);
 
@@ -184,10 +184,12 @@ export default function StudioCanvas({
               <div className="inline-flex flex-wrap rounded-lg border border-zinc-200 bg-white p-1 gap-0.5">
                 {(
                   [
+                    { id: 'usecase', label: 'Use Case' },
+                    { id: 'activity', label: 'Activity Diagram' },
+                    { id: 'navigation', label: 'Struktur Navigasi' },
                     { id: 'bpmn', label: 'BPMN Swimlane' },
                     { id: 'erd', label: 'ERD Database' },
                     { id: 'sequence', label: 'Sequence' },
-                    { id: 'usecase', label: 'Use Case' },
                     { id: 'dfd', label: 'DFD' },
                   ] as const
                 ).map((d) => (
@@ -216,6 +218,12 @@ export default function StudioCanvas({
               )}
               {diagramSubTab === 'usecase' && (
                 <MermaidViewer title="Use Case Diagram" chart={spec.diagrams?.usecase_mermaid || ''} />
+              )}
+              {diagramSubTab === 'activity' && (
+                <MermaidViewer title="Activity Diagram" chart={spec.diagrams?.activity_mermaid || ''} />
+              )}
+              {diagramSubTab === 'navigation' && (
+                <MermaidViewer title="Struktur Navigasi Website" chart={spec.diagrams?.navigation_mermaid || ''} />
               )}
               {diagramSubTab === 'dfd' && (
                 <MermaidViewer title="Data Flow Diagram (DFD)" chart={spec.diagrams?.dfd_mermaid || ''} />
@@ -278,6 +286,28 @@ export default function StudioCanvas({
                       </li>
                     ))}
                   </ul>
+                  {uiux.pinterest_references && uiux.pinterest_references.length > 0 && (
+                    <div className="mt-3 border-t border-zinc-100 pt-2.5">
+                      <div className="text-[10px] font-semibold uppercase tracking-wider text-rose-600 mb-1.5">
+                        Referensi Pinterest
+                      </div>
+                      <ul className="space-y-1">
+                        {uiux.pinterest_references.map((ref, idx) => (
+                          <li key={idx} className="text-[11px]">
+                            <a
+                              href={ref.url}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="font-semibold text-indigo-600 hover:underline"
+                            >
+                              {ref.title}
+                            </a>
+                            <span className="text-zinc-500"> · {ref.visual_dna}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
                 </div>
               </div>
 

@@ -13,23 +13,23 @@ export interface RoleSkillReference {
 export const ROLE_SKILL_REFERENCE: Record<AgentStageId, RoleSkillReference> = {
   analyst: {
     stage: 'analyst',
-    roleTitle: 'Project Analyst',
+    roleTitle: 'Senior System & Business Analyst',
     coreSkills: [
-      'Requirements engineering & user story mapping',
-      'Multi-agent system (MAS) workflow architecture',
-      'Feasibility & task decomposition',
+      'Complete website feature decomposition (Auth, Dashboard, CRUD, Workflow, Reports, Settings)',
+      'PRD, RBAC Matrix, Edge-Case & Acceptance Criteria engineering (IEEE-830 + BMAD)',
+      'Complete system diagramming (Use Case, Activity, Struktur Navigasi, BPMN, ERD, Sequence, DFD)',
     ],
-    essentialTools: ['Jira', 'Confluence', 'Miro', 'Lucidchart', 'Notion', 'Markdown docs'],
+    essentialTools: ['PRD IEEE-830', 'Use Case & Activity', 'Struktur Navigasi', 'BPMN & ERD'],
   },
   uiux: {
     stage: 'uiux',
     roleTitle: 'UI/UX Designer',
     coreSkills: [
-      'Multi-agent conversational UX & agent persona design',
-      'Interactive wireframing & prototyping',
-      'Design systems for AI-assisted interfaces',
+      'Analyst-to-UI traceability (1:1 PRD, BPMN & User Flow mapping)',
+      'Pinterest visual reference & Design System DNA extraction',
+      'Interactive wireframing, responsive layout & WCAG 2.1 AA prototyping',
     ],
-    essentialTools: ['Figma', 'FigJam', 'Adobe XD', 'Sketch', 'Tailwind CSS', 'UI libraries'],
+    essentialTools: ['Pinterest Reference', 'Figma', 'Tailwind CSS', 'WCAG 2.1 AA'],
   },
   programmer: {
     stage: 'programmer',

@@ -24,6 +24,8 @@ import {
   SlidersHorizontal,
   ArrowRight,
   RotateCcw,
+  ExternalLink,
+  GitBranch,
 } from 'lucide-react';
 import { type AgentStageId } from '@/brains/registry';
 import { buildRoleSkillDirective } from '@/brains/roleSkills';
@@ -46,8 +48,8 @@ import MermaidViewer from './MermaidViewer';
 
 const STORAGE_PROJECTS = 'projectindong_projects_v1';
 const STORAGE_SETTINGS = 'projectindong_settings_v1';
-const STORAGE_PROMPTS = 'projectindong_prompts_v1';
-const STORAGE_UIUX_SKILLS = 'projectindong_uiux_skills_v2';
+const STORAGE_PROMPTS = 'projectindong_prompts_v5';
+const STORAGE_UIUX_SKILLS = 'projectindong_uiux_skills_v3';
 
 const QUICK_IDEAS = [
   'Kasir laundry kiloan & cetak struk',
@@ -82,6 +84,7 @@ export default function ProjectStudio() {
   const [brainOpen, setBrainOpen] = useState(false);
   const [skillsOpen, setSkillsOpen] = useState(false);
   const [uiuxSkills, setUiuxSkills] = useState<UiuxSkill[]>(BUILTIN_UIUX_SKILLS);
+  const [pinterestQuery, setPinterestQuery] = useState('');
   const [envStatus, setEnvStatus] = useState<Record<ProviderId, boolean>>({
     github: false,
     gemini: false,
@@ -104,7 +107,7 @@ export default function ProjectStudio() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   // Inline artifact sub-tabs
-  const [analystTab, setAnalystTab] = useState<'prd' | 'bpmn' | 'erd' | 'sequence' | 'usecase' | 'dfd' | 'plan'>('prd');
+  const [analystTab, setAnalystTab] = useState<'prd' | 'features' | 'usecase' | 'activity' | 'navigation' | 'bpmn' | 'erd' | 'sequence' | 'dfd' | 'plan'>('prd');
   const [codeViewMode, setCodeViewMode] = useState<'preview' | 'files'>('preview');
   const [selectedFileIdx, setSelectedFileIdx] = useState(0);
 
@@ -280,7 +283,7 @@ export default function ProjectStudio() {
         return null;
       }
       context = JSON.stringify(spec);
-      setWorkingLabel('UI/UX Designer sedang merancang design system dan prototype interaktif...');
+      setWorkingLabel('UI/UX Designer sedang mencari referensi Pinterest & memetakan alur Analis ke prototype...');
     } else if (stage === 'programmer') {
       if (!spec) {
         setErrorMsg('Butuh hasil Analis terlebih dahulu.');
@@ -337,6 +340,8 @@ export default function ProjectStudio() {
           demoMode: settings.demoMode,
           customPrompt: customPrompts[stage],
           uiuxSkills: stage === 'uiux' ? uiuxSkills : undefined,
+          pinterestQuery: stage === 'uiux' ? pinterestQuery.trim() || undefined : undefined,
+          uiStyleLabel: stage === 'uiux' ? styleOpt.label : undefined,
           context,
           instruction,
         }),
@@ -855,10 +860,13 @@ export default function ProjectStudio() {
                         {(
                           [
                             { id: 'prd', label: 'PRD' },
+                            { id: 'features', label: `Fitur (${spec.features?.length || 0})` },
+                            { id: 'usecase', label: 'Use Case' },
+                            { id: 'activity', label: 'Activity' },
+                            { id: 'navigation', label: 'Navigasi' },
                             { id: 'bpmn', label: 'BPMN' },
                             { id: 'erd', label: 'ERD' },
                             { id: 'sequence', label: 'Sequence' },
-                            { id: 'usecase', label: 'Use Case' },
                             { id: 'dfd', label: 'DFD' },
                             { id: 'plan', label: 'Risiko & Sprint' },
                           ] as const
@@ -886,6 +894,53 @@ export default function ProjectStudio() {
                         </div>
                       </div>
                     )}
+                    {analystTab === 'features' && (
+                      <div className="space-y-3">
+                        {spec.features && spec.features.length > 0 ? (
+                          <div className="grid gap-3 md:grid-cols-2">
+                            {spec.features.map((ft) => (
+                              <div key={ft.id} className="rounded-2xl border border-slate-200/80 bg-slate-50/60 p-4 space-y-2">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <div className="flex items-center gap-1.5">
+                                    <span className="rounded bg-slate-900 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-white">
+                                      {ft.id}
+                                    </span>
+                                    <span className="rounded bg-sky-100 px-2 py-0.5 text-[10px] font-semibold text-sky-700">
+                                      {ft.module}
+                                    </span>
+                                  </div>
+                                  <span
+                                    className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                                      ft.priority === 'Must-Have'
+                                        ? 'bg-emerald-100 text-emerald-700'
+                                        : 'bg-amber-100 text-amber-700'
+                                    }`}
+                                  >
+                                    {ft.priority}
+                                  </span>
+                                </div>
+                                <div>
+                                  <h3 className="text-xs font-bold text-slate-900">{ft.name}</h3>
+                                  <div className="text-[11px] text-slate-500">Role: {ft.role}</div>
+                                </div>
+                                <p className="text-xs text-slate-600 leading-relaxed">{ft.description}</p>
+                                {ft.acceptance_criteria?.length > 0 && (
+                                  <ul className="list-disc pl-4 space-y-0.5 text-[11px] text-slate-600">
+                                    {ft.acceptance_criteria.map((ac, idx) => (
+                                      <li key={idx}>{ac}</li>
+                                    ))}
+                                  </ul>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          <p className="text-xs text-slate-500">
+                            Daftar fitur terstruktur belum tersedia pada analisis lama. Klik buat ulang analisis untuk melihat rincian fitur lengkap.
+                          </p>
+                        )}
+                      </div>
+                    )}
                     {analystTab === 'bpmn' && (
                       <MermaidViewer title="BPMN / Alur Proses Bisnis" chart={spec.diagrams?.bpmn_mermaid || ''} />
                     )}
@@ -897,6 +952,12 @@ export default function ProjectStudio() {
                     )}
                     {analystTab === 'usecase' && (
                       <MermaidViewer title="Use Case Diagram" chart={spec.diagrams?.usecase_mermaid || ''} />
+                    )}
+                    {analystTab === 'activity' && (
+                      <MermaidViewer title="Activity Diagram" chart={spec.diagrams?.activity_mermaid || ''} />
+                    )}
+                    {analystTab === 'navigation' && (
+                      <MermaidViewer title="Struktur Navigasi Website" chart={spec.diagrams?.navigation_mermaid || ''} />
                     )}
                     {analystTab === 'dfd' && (
                       <MermaidViewer title="Data Flow Diagram (DFD)" chart={spec.diagrams?.dfd_mermaid || ''} />
@@ -977,6 +1038,19 @@ export default function ProjectStudio() {
                         })}
                       </div>
 
+                      <div className="space-y-1">
+                        <label className="block text-[11px] font-medium text-slate-600">
+                          Referensi Pinterest (Opsional — kosongkan untuk cari otomatis sesuai hasil Analis)
+                        </label>
+                        <input
+                          type="text"
+                          value={pinterestQuery}
+                          onChange={(e) => setPinterestQuery(e.target.value)}
+                          placeholder="Tempel URL Pin/Board Pinterest atau kata kunci (mis. clean clinic booking dashboard)"
+                          className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#007AFF] focus:outline-none"
+                        />
+                      </div>
+
                       <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                         <div className="flex flex-wrap gap-1.5">
                           {DEVICE_TARGETS.map((d) => {
@@ -1050,12 +1124,105 @@ export default function ProjectStudio() {
                       ))}
                     </div>
 
+                    {/* Referensi Pinterest & Pemetaan Alur Analis */}
+                    {(uiux.pinterest_references?.length || uiux.flow_mapping?.length) && (
+                      <div className="grid gap-3 md:grid-cols-2">
+                        {uiux.pinterest_references && uiux.pinterest_references.length > 0 && (
+                          <div className="rounded-2xl border border-rose-100 bg-rose-50/40 p-3.5 space-y-2">
+                            <div className="text-[11px] font-semibold uppercase tracking-wider text-rose-700">
+                              Referensi Desain Pinterest ({uiux.pinterest_references.length})
+                            </div>
+                            <div className="space-y-2">
+                              {uiux.pinterest_references.map((ref, idx) => (
+                                <a
+                                  key={idx}
+                                  href={ref.url}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="block rounded-xl border border-white bg-white/90 p-2.5 text-xs hover:border-rose-200 transition"
+                                >
+                                  <div className="flex items-center justify-between gap-2 font-semibold text-slate-900">
+                                    <span className="truncate">{ref.title}</span>
+                                    <ExternalLink className="h-3 w-3 shrink-0 text-rose-500" />
+                                  </div>
+                                  <p className="mt-1 text-[11px] text-slate-600 leading-relaxed">{ref.visual_dna}</p>
+                                </a>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {uiux.flow_mapping && uiux.flow_mapping.length > 0 && (
+                          <div className="rounded-2xl border border-sky-100 bg-sky-50/40 p-3.5 space-y-2">
+                            <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-sky-700">
+                              <GitBranch className="h-3.5 w-3.5" />
+                              Pemetaan 1:1 Alur Analis → Layar UI
+                            </div>
+                            <div className="space-y-1.5">
+                              {uiux.flow_mapping.map((fm, idx) => (
+                                <div key={idx} className="rounded-xl border border-white bg-white/90 px-3 py-2 text-xs">
+                                  <div className="font-semibold text-slate-900">
+                                    {idx + 1}. {fm.analyst_step}{' '}
+                                    <span className="text-[#007AFF]">→ {fm.screen_name}</span>
+                                  </div>
+                                  <div className="mt-0.5 text-[11px] text-slate-500">{fm.ui_action}</div>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {uiux.applied_skills && uiux.applied_skills.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-[11px] font-semibold text-slate-500 mr-1">Skill Aktif:</span>
+                        {uiux.applied_skills.map((sk, idx) => (
+                          <span
+                            key={idx}
+                            className="rounded-lg bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700"
+                          >
+                            {sk}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+
+                    {uiux.feature_coverage && uiux.feature_coverage.length > 0 && (
+                      <div className="rounded-2xl border border-emerald-100 bg-emerald-50/40 p-3.5 space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-semibold uppercase tracking-wider text-emerald-700">
+                            Cakupan 1:1 Fitur Analis → UI/UX ({uiux.feature_coverage.length} Fitur Tercakup)
+                          </span>
+                          <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
+                            {uiux.screens?.length || 0} Layar Interaktif
+                          </span>
+                        </div>
+                        <div className="grid gap-1.5 sm:grid-cols-2">
+                          {uiux.feature_coverage.map((fc, idx) => (
+                            <div
+                              key={idx}
+                              className="flex items-center justify-between gap-2 rounded-xl border border-white bg-white/90 px-3 py-1.5 text-[11px]"
+                            >
+                              <div className="min-w-0">
+                                <span className="font-mono font-bold text-slate-900 mr-1.5">{fc.feature_id}</span>
+                                <span className="font-medium text-slate-700">{fc.feature_name}</span>
+                              </div>
+                              <span className="shrink-0 rounded-md bg-sky-50 px-2 py-0.5 text-[10px] font-semibold text-sky-700">
+                                {fc.screen_name}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
                     <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
                       <iframe
                         title="UI/UX Live Prototype"
                         srcDoc={uiux.preview_html}
-                        sandbox="allow-scripts"
-                        className="h-[460px] w-full bg-white"
+                        sandbox="allow-scripts allow-downloads"
+                        className="h-[580px] w-full bg-white"
                       />
                     </div>
 
